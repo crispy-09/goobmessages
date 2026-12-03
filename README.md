@@ -2,7 +2,7 @@
 
 An SMS/RCS client for Google Messages (it speaks the Messages-for-web protocol), styled like a native messages app, on macOS, Windows and Linux.
 
-**Status: working today as two apps in one repo**; nothing has moved here yet. It is the closest of the apps to the ecosystem's shape, which is why it comes last.
+**Status: working today as two apps in one repo**; nothing has moved here yet. The Swift Mac app is retired, and the Linux/Windows client is already the ecosystem's shape, which is why this comes last.
 
 ## What exists
 
@@ -16,22 +16,22 @@ The repo's `origin` is public (AGPL-3.0, as a derivative of `libgm`); the integr
 
 ## What changes
 
-- **One app, three systems:** the Mac version moves onto the UI and Go core the Linux/Windows client already uses, so there is one codebase and protocol fixes arrive by bumping one dependency.
+- **The Swift Mac app is retired.** No further work goes into it (the user may pick it up again one day if they want a native app). It stays installed and working until the shared client replaces it.
+- **One app, three systems:** GoobMessages is the Wails client in `desktop/`, built for macOS as well as Linux and Windows, so there is one codebase and protocol fixes arrive by bumping one dependency.
 - **GoobKit:** the desktop frontend is GoobKit's starting material; once GoobKit exists, GoobMessages adopts it back.
-- **Feature parity:** what only the Mac app has (the GoobLink integration, Send Later, Block, and whatever else differs) is brought to the shared version before the Swift app is retired.
+- **What only the Swift app had** (the GoobLink integration: call button and "take photo with phone"; Send Later; Block) is not automatically carried over. Each is a choice for the user when GoobMessages' turn comes.
 
 ## First milestone
 
-1. List the differences between the Mac app and the desktop client, feature by feature.
-2. Build the desktop client for macOS and use it beside the Swift app.
-3. Close the gaps in the order the user misses them.
-4. Adopt GoobKit's components.
-5. Retire the Swift app only when the user says the shared one has replaced it.
+1. Build the desktop client for macOS and run it beside the Swift app.
+2. List what the user misses from the Swift app, and add those in that order.
+3. Adopt GoobKit's components.
+4. Replace `/Applications/Goob Message.app` with the shared client when the user says so.
 
 ## Open questions
 
-- **Is the Swift Mac app really retired?** It is native, polished and has features the other lacks; "one look everywhere" says yes, but it is the user's call when.
-- **GoobLink integration off the Mac** depends on GoobLink's local channel working there (see GoobLink's questions).
+- **Which Swift-only features come across** (see above), and whether the GoobLink integration does: it depends on GoobLink's local channel working with a non-Swift app (see GoobLink's questions).
 - **Name:** the Mac app is "Goob Message", the other "Goob Messages", the folder "GoobMessages". Pick one.
-- **Licence and visibility:** AGPL-3.0 and a public repo today; the integration work is private until the user considers it ready.
-- **Bundle id:** `com.example.GMessagesMac` is a placeholder that other apps check against; changing it touches GoobLink and LyricsBar.
+- **Licence and visibility:** AGPL-3.0 and a public repo today.
+- **Bundle id:** `com.example.GMessagesMac` is a placeholder that other apps check against; the shared client needs one of its own.
+- **Where the code lives:** `desktop/` inside the existing repo, or moved into this folder's repository.
