@@ -147,7 +147,7 @@
   }
   .reply-ref:hover { background: var(--pressed); color: var(--text); }
   .reply-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .reply-text b { font-weight: var(--weight-semibold); }
+  .reply-text b { font-weight: var(--weight-semibold); margin-right: var(--space-2); }
 
   .reactions { position: absolute; top: -14px; right: -8px; display: flex; gap: 2px; z-index: 1; }
   .me .reactions { right: auto; left: -8px; }
