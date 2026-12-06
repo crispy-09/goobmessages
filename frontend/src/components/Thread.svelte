@@ -170,23 +170,32 @@
     const r = e.currentTarget?.getBoundingClientRect?.()
     menu = { open: true, msg, actions: false, anchor: r ? { x: r.left, y: r.bottom + 4 } : { x: e.clientX, y: e.clientY } }
   }
-  const react = (msg) => async (emoji, remove) => {
-    try { await api.react(ui.selectedId, msg.id, emoji, remove) } catch (e) { toast(e) }
+  // Actions go to the message's own conversation (the selection may change while one is under way), and each runs
+  // once per message at a time: a second click while the first is pending does nothing.
+  const cidOf = (m) => m.conversationId || ui.selectedId
+  const busy = new Set()
+  async function once(key, fn) {
+    if (busy.has(key)) return
+    busy.add(key)
+    try { await fn() } catch (e) { toast(e) } finally { busy.delete(key) }
   }
+  const react = (msg) => (emoji, remove) => once(`react:${msg.id}:${emoji}`, () => api.react(cidOf(msg), msg.id, emoji, remove))
   let confirmDelete = $state(null)
-  async function delMessage() {
+  function delMessage() {
     const m = confirmDelete
     confirmDelete = null
-    try { await api.deleteMessage(ui.selectedId, m.id) } catch (e) { toast(e) }
+    if (!m) return
+    return once(`delete:${m.id}`, () => api.deleteMessage(cidOf(m), m.id))
   }
   async function save(media) {
     try { await api.saveMedia(media.id, media.key, media.name || 'attachment') } catch (e) { toast(e) }
   }
-  async function retrySend(m) {
-    try {
-      await api.sendText(ui.selectedId, m.text, m.replyToId || '')
-      await api.deleteMessage(ui.selectedId, m.id)
-    } catch (e) { toast(e) }
+  function retrySend(m) {
+    return once(`retry:${m.id}`, async () => {
+      const cid = cidOf(m)
+      await api.sendText(cid, m.text, m.replyToId || '')
+      await api.deleteMessage(cid, m.id)
+    })
   }
   async function copy(m) {
     try { await navigator.clipboard.writeText(m.text); kitToast('Copied') } catch { kitToast("Couldn't copy", { tone: 'error' }) }
