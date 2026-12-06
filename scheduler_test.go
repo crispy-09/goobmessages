@@ -352,3 +352,13 @@ func TestSchedulerMigratesPlainFile(t *testing.T) {
 		t.Fatal("not written back encrypted")
 	}
 }
+
+// A tick held back by App Nap is not a sleep; a wall-clock jump the monotonic clock didn't see is.
+func TestLateTickIsNotSleep(t *testing.T) {
+	if slept(5*time.Minute, 5*time.Minute) {
+		t.Fatal("a late tick counted as a sleep")
+	}
+	if !slept(2*time.Hour, 5*time.Second) {
+		t.Fatal("a sleep was missed")
+	}
+}

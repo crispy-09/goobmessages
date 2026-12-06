@@ -175,18 +175,25 @@ func (s *scheduler) loop() {
 	const tick = 5 * time.Second
 	t := time.NewTicker(tick)
 	defer t.Stop()
-	last := s.now().Round(0)
+	last := s.now()
 	for {
 		select {
 		case <-s.stop:
 			return
 		case <-t.C:
 		}
-		now := s.now().Round(0)
-		woke := now.Sub(last) > 4*tick // the clock jumped: the Mac slept
+		now := s.now()
+		woke := slept(now.Round(0).Sub(last.Round(0)), now.Sub(last))
 		last = now
 		s.fire(woke)
 	}
+}
+
+// slept tells a sleep from a late tick. Over a sleep the wall clock runs on but the monotonic clock (which Go reads
+// from a clock that stops while macOS or Linux sleep) does not; a tick that is merely late, because App Nap or timer
+// coalescing held a hidden app back, moves both alike and must not turn due messages stale.
+func slept(wallGap, monoGap time.Duration) bool {
+	return wallGap-monoGap > 30*time.Second
 }
 
 // fire sends what is due, and marks stale what is far overdue. After a sleep, anything that came due during it is
