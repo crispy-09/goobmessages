@@ -78,7 +78,7 @@ Not verified, because it needs a real account or the user's phone: Google sign-i
 - Unsigned builds work, but the keychain asks again after each rebuild; sign with a stable identity.
 - The Linux sign-in needs the `gtk3` build tag with Wails v3.
 - `wails3 package` writes a `build/darwin/Assets.car` that differs each run; it is ignored.
-- Send Later items are kept in `scheduled.json` beside the settings and are sent only while the app runs and is connected; one more than 10 minutes late, or after a clock jump, asks first.
+- Send Later items are kept in `scheduled.json` beside the settings, encrypted with the message cache key from the keyring (the mock uses a fixed key of its own). Until the keyring has given the key, or when there is no keyring, they are kept in memory only and lost on quit. They are sent only while the app runs and is connected; one more than 10 minutes late, one that came due during a sleep or while the app was closed, or one interrupted mid-send asks first. Blocking or deleting a chat cancels its items; signing out, unpairing and a new pairing delete them all. A file that can't be read is kept as `scheduled.json.bad`.
 - Settings live in two places by rule: `Prefs` (backend) hold what the Go side uses, the Settings service holds window-only options and the Go-side feature switches.
 - Notification permission is requested asynchronously; the app starts without waiting for the answer.
 

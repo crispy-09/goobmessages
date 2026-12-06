@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -100,6 +101,16 @@ func (m *Mock) Start(ctx context.Context) {
 	m.notif.Start(ctx)
 	m.notif.OnResponse(m.onNotification)
 	go func() { time.Sleep(300 * time.Millisecond); m.emitStatus() }()
+	if m.hooks.Key != nil {
+		m.hooks.Key(mockKey(), false)
+	}
+}
+
+// mockKey stands in for the keyring's message cache key: fixed, so the mock's Send Later file survives a restart.
+// It protects nothing (the mock has only made-up data); it exercises the same encrypted file as the real backend.
+func mockKey() []byte {
+	k := sha256.Sum256([]byte("GoobMessages mock backend key"))
+	return k[:]
 }
 func (m *Mock) Stop()                          {}
 func (m *Mock) MediaHandler() http.Handler     { return mockMediaHandler() }

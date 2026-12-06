@@ -47,11 +47,17 @@ func (a *App) setCacheKey(gen uint64, key []byte, fresh bool) {
 		return
 	}
 	a.log.Info().Bool("new_key", fresh).Msg("Message cache unlocked")
+	if a.hooks.Key != nil {
+		a.hooks.Key(key, fresh) // the Send Later file is encrypted with it too
+	}
 }
 
 // resetMessageCache deletes the cache and its key (unpairing), then sets up a new key for the next pairing.
 func (a *App) resetMessageCache() {
 	a.stopCacheSaves()
+	if a.hooks.Key != nil {
+		a.hooks.Key(nil, false)
+	}
 	a.msgCache.Clear()
 	go func() {
 		if err := keychain.Delete(keyringUser); err != nil && !errors.Is(err, keychain.ErrNotFound) {

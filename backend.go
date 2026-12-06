@@ -60,9 +60,11 @@ type Backend interface {
 
 // AccountHooks are how the backend tells the Messages service about the account, for what is kept outside the
 // backend (Send Later). Reset: the account is gone (signed out, unpaired from the phone) or a new pairing has
-// just been made; nothing kept for the previous one may be sent to this one.
+// just been made; nothing kept for the previous one may be sent to this one. Key: the message cache's key, which
+// also encrypts the Send Later file (nil when it is deleted on unpairing; fresh when it was just made).
 type AccountHooks struct {
 	Reset func()
+	Key   func(key []byte, fresh bool)
 }
 
 // Messages is the Wails service the page calls: every method goes to the chosen Backend.
@@ -76,7 +78,7 @@ type Messages struct {
 
 func newMessages(b Backend, dir string) *Messages {
 	m := &Messages{b: b, sched: newScheduler(b, dir)}
-	b.SetAccountHooks(AccountHooks{Reset: m.sched.clear})
+	b.SetAccountHooks(AccountHooks{Reset: m.sched.clear, Key: m.sched.setKey})
 	return m
 }
 

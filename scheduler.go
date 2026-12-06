@@ -1,6 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,7 +16,7 @@ import (
 	"time"
 )
 
-// Send Later. A scheduled message waits in a file in the settings folder and is sent by this program, so it goes
+// Send Later. A scheduled message waits in a file in the settings folder (encrypted, see setKey) and is sent by this program, so it goes
 // out only while GoobMessages is running and connected (the phone has no timer for it). It is never sent on its own
 // when it is late: one more than staleAfter overdue (the Mac slept, or the app was offline), one that came due
 // during a sleep, and one that came due while the app was closed (however little it is overdue) are marked stale
@@ -48,27 +52,101 @@ type scheduler struct {
 	items []Scheduled
 	stop  chan struct{}
 	now   func() time.Time
+	// The file is encrypted with the message cache's key (AES-256-GCM, like internal/msgcache), handed over by the
+	// backend through AccountHooks.Key once the keyring has given it. Until then (or with no keyring at all) the
+	// messages live in memory only and the file is neither read nor written; unpairing deletes file and key.
+	aead   cipher.AEAD
+	loaded bool // the file has been read under the current key
 }
+
+const scheduledMagic = "GMS1" // file header: magic, 12-byte nonce, then the AES-GCM ciphertext of the JSON list
 
 func newScheduler(b Backend, dir string) *scheduler {
-	s := &scheduler{b: b, path: filepath.Join(dir, "scheduled.json"), stop: make(chan struct{}), now: time.Now}
-	s.loadLocked()
-	return s
+	return &scheduler{b: b, path: filepath.Join(dir, "scheduled.json"), stop: make(chan struct{}), now: time.Now}
 }
 
-// loadLocked reads the file. One that can't be read is renamed to scheduled.json.bad (and logged, without its
-// content), so it is never written over.
-func (s *scheduler) loadLocked() {
+// setKey hands over the key (nil: it is gone, unpairing). fresh means it was just made: a file under an earlier key
+// can never be read again and is deleted. The first key reads the file and adds what was scheduled before it came.
+func (s *scheduler) setKey(key []byte, fresh bool) {
+	var aead cipher.AEAD
+	if key != nil {
+		block, err := aes.NewCipher(key)
+		if err == nil {
+			aead, err = cipher.NewGCM(block)
+		}
+		if err != nil {
+			log.Printf("Send Later: key rejected (%v); scheduled messages are kept in memory only", err)
+			aead = nil
+		}
+	}
+	s.mu.Lock()
+	s.aead = aead
+	if aead == nil {
+		s.loaded = false
+		s.mu.Unlock()
+		return
+	}
+	if !s.loaded {
+		s.loaded = true
+		s.items = append(s.loadLocked(fresh), s.items...)
+	}
+	s.saveLocked()
+	s.mu.Unlock()
+	s.changed()
+}
+
+// loadLocked reads the file. Whatever came due while the app was closed is marked stale. One that can't be read
+// is renamed to scheduled.json.bad (and logged, without its content), so it is never written over; under a fresh
+// key it is deleted instead (it was encrypted under a key that is gone). A plain JSON file from an earlier version
+// is read and then written back encrypted.
+func (s *scheduler) loadLocked(fresh bool) []Scheduled {
 	data, err := os.ReadFile(s.path)
 	if err != nil {
-		return
+		return nil
+	}
+	plain := data
+	if bytes.HasPrefix(data, []byte(scheduledMagic)) {
+		if plain, err = s.openLocked(data); err != nil {
+			if fresh {
+				_ = os.Remove(s.path)
+			} else {
+				s.setAsideLocked("can't be decrypted with this key")
+			}
+			return nil
+		}
 	}
 	var items []Scheduled
-	if err := json.Unmarshal(data, &items); err != nil {
+	if err := json.Unmarshal(plain, &items); err != nil {
 		s.setAsideLocked("not valid JSON") // the parser's message quotes a character of the file: not logged
-		return
+		return nil
 	}
-	s.items = items
+	now := s.now().UnixMilli()
+	for i := range items {
+		it := &items[i]
+		// due while the app was closed: asks, however little it is overdue; one being sent when the app stopped
+		// may or may not have gone out, so it asks too
+		if (it.State == stateWaiting && it.At <= now) || it.State == stateSending {
+			it.State = stateStale
+		}
+	}
+	return items
+}
+
+func (s *scheduler) sealLocked(plain []byte) []byte {
+	nonce := make([]byte, s.aead.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		panic(err) // crypto/rand doesn't fail on supported platforms
+	}
+	out := append([]byte(scheduledMagic), nonce...)
+	return s.aead.Seal(out, nonce, plain, []byte(filepath.Base(s.path)))
+}
+
+func (s *scheduler) openLocked(sealed []byte) ([]byte, error) {
+	n := len(scheduledMagic) + s.aead.NonceSize()
+	if len(sealed) < n {
+		return nil, errors.New("short file")
+	}
+	return s.aead.Open(nil, sealed[len(scheduledMagic):n], sealed[n:], []byte(filepath.Base(s.path)))
 }
 
 func (s *scheduler) setAsideLocked(why string) {
@@ -79,25 +157,7 @@ func (s *scheduler) setAsideLocked(why string) {
 	log.Printf("Send Later: %s can't be read (%s); kept as %s.bad", filepath.Base(s.path), why, filepath.Base(s.path))
 }
 
-func (s *scheduler) start() {
-	s.mu.Lock()
-	s.markDueStaleLocked()
-	s.saveLocked()
-	s.mu.Unlock()
-	go s.loop()
-}
-
-// markDueStaleLocked runs on start: whatever came due while the app was closed asks first, however little it is
-// overdue, and one that was being sent when the app stopped may or may not have gone out, so it asks too.
-func (s *scheduler) markDueStaleLocked() {
-	now := s.now().UnixMilli()
-	for i := range s.items {
-		it := &s.items[i]
-		if (it.State == stateWaiting && it.At <= now) || it.State == stateSending {
-			it.State = stateStale
-		}
-	}
-}
+func (s *scheduler) start() { go s.loop() }
 
 func (s *scheduler) close() {
 	select {
@@ -204,11 +264,15 @@ func (s *scheduler) removeLocked(id string) {
 	}
 }
 
+// saveLocked writes the list, encrypted; without a key nothing is written (memory only).
 func (s *scheduler) saveLocked() {
-	data, _ := json.MarshalIndent(s.items, "", " ")
+	if s.aead == nil || !s.loaded {
+		return
+	}
+	data, _ := json.Marshal(s.items)
 	_ = os.MkdirAll(filepath.Dir(s.path), 0o700)
 	tmp := s.path + ".tmp"
-	if os.WriteFile(tmp, data, 0o600) == nil {
+	if os.WriteFile(tmp, s.sealLocked(data), 0o600) == nil {
 		_ = os.Rename(tmp, s.path)
 	}
 }

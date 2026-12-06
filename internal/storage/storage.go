@@ -1,6 +1,8 @@
 // Package storage persists the paired session and user preferences in the per-user config directory
 // (~/.config/GoobMessages on Linux, %AppData%\GoobMessages on Windows, ~/Library/Application Support/GoobMessages on macOS). Files are written atomically with
-// owner-only permissions. Message content is never written to disk.
+// owner-only permissions. This package writes no message content; the two things that do keep message text on disk
+// encrypt it with the message cache key from the OS keyring: the message cache (internal/msgcache, in the user's
+// cache folder) and Send Later (scheduler.go, scheduled.json in this folder). Unpairing deletes both and the key.
 package storage
 
 import (

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -39,6 +41,18 @@ func (f *fakeSender) sentList() []string {
 	return append([]string(nil), f.sent...)
 }
 func (f *fakeSender) setPhase(p string) { f.mu.Lock(); f.phase = p; f.mu.Unlock() }
+
+var testKey = bytes.Repeat([]byte{7}, 32)
+
+// keyed returns a scheduler that has its key, as after the keyring has answered.
+func keyed(b Backend, dir string, now func() time.Time) *scheduler {
+	s := newScheduler(b, dir)
+	if now != nil {
+		s.now = now
+	}
+	s.setKey(testKey, false)
+	return s
+}
 
 func gatedSender() *fakeSender {
 	return &fakeSender{phase: PhaseReady, gate: make(chan struct{}), started: make(chan struct{}, 4)}
@@ -88,16 +102,15 @@ func TestSchedulerWaitsWhenNotConnectedThenAsks(t *testing.T) {
 func TestSchedulerSleepMakesDueMessagesStaleAndSurvivesRestart(t *testing.T) {
 	dir := t.TempDir()
 	f := &fakeSender{phase: PhaseReady}
-	s := newScheduler(f, dir)
 	now := time.Now()
-	s.now = func() time.Time { return now }
+	s := keyed(f, dir, func() time.Time { return now })
 	s.add("c1", "a", "", now.Add(time.Minute).UnixMilli())
 	now = now.Add(90 * time.Second)
 	s.fire(true) // the clock jumped
 	if s.list("")[0].State != "stale" || len(f.sentList()) != 0 {
 		t.Fatal("after sleep a due message asks")
 	}
-	s2 := newScheduler(f, dir) // a restart reads it back
+	s2 := keyed(f, dir, nil) // a restart reads it back
 	if len(s2.list("")) != 1 {
 		t.Fatal("not persisted")
 	}
@@ -173,14 +186,10 @@ func TestSchedulerDueWhileClosedAsks(t *testing.T) {
 	dir := t.TempDir()
 	f := &fakeSender{phase: PhaseReady}
 	now := time.Now()
-	s := newScheduler(f, dir)
-	s.now = func() time.Time { return now }
+	s := keyed(f, dir, func() time.Time { return now })
 	s.add("c1", "hi", "", now.Add(time.Minute).UnixMilli())
 	later := now.Add(2 * time.Minute) // 1 minute overdue at the next start
-	s2 := newScheduler(f, dir)
-	s2.now = func() time.Time { return later }
-	s2.start()
-	defer s2.close()
+	s2 := keyed(f, dir, func() time.Time { return later })
 	s2.fire(false)
 	if len(f.sentList()) != 0 || s2.list("")[0].State != "stale" {
 		t.Fatalf("sent=%v items=%v", f.sentList(), s2.list(""))
@@ -195,9 +204,7 @@ func TestSchedulerKeepsDamagedFileAside(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := &fakeSender{phase: PhaseReady}
-	s := newScheduler(f, dir)
-	s.start()
-	defer s.close()
+	s := keyed(f, dir, nil)
 	if _, err := s.add("c1", "hi", "", time.Now().Add(time.Hour).UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +253,11 @@ func TestBlockAndDeleteCancelScheduled(t *testing.T) {
 func TestLogoutClearsScheduled(t *testing.T) {
 	dir := t.TempDir()
 	m := newMessages(NewMock(nil), dir)
+	m.sched.setKey(testKey, false)
 	if _, err := m.ScheduleText("c1", "hi", "", time.Now().Add(time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "scheduled.json")); err != nil {
 		t.Fatal(err)
 	}
 	m.Logout()
@@ -255,5 +266,89 @@ func TestLogoutClearsScheduled(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "scheduled.json")); !os.IsNotExist(err) {
 		t.Fatalf("file left behind: %v", err)
+	}
+}
+
+// The file is encrypted: the text is not in it, it reads back with the key, not with another one.
+func TestSchedulerFileIsEncrypted(t *testing.T) {
+	dir := t.TempDir()
+	f := &fakeSender{phase: PhaseReady}
+	s := keyed(f, dir, nil)
+	if _, err := s.add("conv-secret", "a very private text", "", time.Now().Add(time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "scheduled.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(data, []byte("private")) || bytes.Contains(data, []byte("conv-secret")) {
+		t.Fatal("scheduled.json holds plain text")
+	}
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v", info.Mode().Perm())
+	}
+	if got := keyed(f, dir, nil).list(""); len(got) != 1 || got[0].Text != "a very private text" {
+		t.Fatalf("read back %v", got)
+	}
+	// another key, not fresh: kept aside, never written over
+	other := newScheduler(f, dir)
+	other.setKey(bytes.Repeat([]byte{9}, 32), false)
+	if len(other.list("")) != 0 {
+		t.Fatal("read with the wrong key")
+	}
+	if _, err := os.Stat(path + ".bad"); err != nil {
+		t.Fatal("unreadable file not kept aside")
+	}
+}
+
+// Under a fresh key (the old one is gone) an old file is deleted; without a key nothing is written.
+func TestSchedulerFreshKeyAndNoKey(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "scheduled.json")
+	f := &fakeSender{phase: PhaseReady}
+	keyed(f, dir, nil).add("c1", "hi", "", time.Now().Add(time.Hour).UnixMilli())
+	s := newScheduler(f, dir)
+	if _, err := s.add("c2", "before the key", "", time.Now().Add(time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(path); bytes.Contains(data, []byte("before the key")) {
+		t.Fatal("written without a key")
+	}
+	s.setKey(bytes.Repeat([]byte{9}, 32), true)
+	if _, err := os.Stat(path + ".bad"); err == nil {
+		t.Fatal("a file under a deleted key is kept aside instead of deleted")
+	}
+	if got := s.list(""); len(got) != 1 || got[0].ConversationID != "c2" {
+		t.Fatalf("items %v", got)
+	}
+	s.setKey(nil, false) // unpairing: the key is gone, nothing more is written with it
+	s.add("c3", "after", "", time.Now().Add(time.Hour).UnixMilli())
+	if got := newSchedulerWith(f, dir, bytes.Repeat([]byte{9}, 32)).list(""); len(got) != 1 {
+		t.Fatalf("written after the key was dropped: %v", got)
+	}
+}
+
+func newSchedulerWith(b Backend, dir string, key []byte) *scheduler {
+	s := newScheduler(b, dir)
+	s.setKey(key, false)
+	return s
+}
+
+// A plain file from the version before encryption is read once and written back encrypted.
+func TestSchedulerMigratesPlainFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "scheduled.json")
+	at := time.Now().Add(time.Hour).UnixMilli()
+	plain := `[{"id":"s1","conversationId":"c1","text":"old plain","replyTo":"","at":` + strconv.FormatInt(at, 10) + `,"state":"waiting"}]`
+	if err := os.WriteFile(path, []byte(plain), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := keyed(&fakeSender{phase: PhaseReady}, dir, nil)
+	if got := s.list(""); len(got) != 1 || got[0].Text != "old plain" || got[0].State != "waiting" {
+		t.Fatalf("items %v", got)
+	}
+	if data, _ := os.ReadFile(path); bytes.Contains(data, []byte("old plain")) {
+		t.Fatal("not written back encrypted")
 	}
 }
