@@ -49,7 +49,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	useMock := os.Getenv("GOOBMESSAGES_BACKEND") == "mock" || settings.String("backend", "") == "mock"
+	useMock := wantMock(os.Getenv("GOOBMESSAGES_BACKEND"), settings.String("backend", ""))
 	if useMock {
 		folder, uniqueID, title = appSettings+" mock", appID+".mock", appName+" (mock data)"
 		if settings, err = NewSettings(folder); err != nil {
@@ -168,6 +168,16 @@ func main() {
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// wantMock says whether to run the development backend: asked for by GOOBMESSAGES_BACKEND=mock or "backend":
+// "mock" in the settings file, and allowed by the build (never in a release build, see mockgate_*.go).
+func wantMock(env, setting string) bool {
+	asked := env == "mock" || setting == "mock"
+	if asked && !mockAllowed {
+		log.Print("The mock backend is not available in a release build; using the real one")
+	}
+	return asked && mockAllowed
 }
 
 // mediaMiddleware serves the backend's attachments and link-card images (/media/…, /preview/…) to the page; every
