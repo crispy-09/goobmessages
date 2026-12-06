@@ -220,8 +220,8 @@ func rememberSize(w *application.WebviewWindow, settings *Settings) {
 			}
 			width, height := w.Size()
 			if width > 0 && height > 0 {
-				settings.Set("windowWidth", float64(width), "go")
-				settings.Set("windowHeight", float64(height), "go")
+				settings.set("windowWidth", float64(width), "go")
+				settings.set("windowHeight", float64(height), "go")
 			}
 		})
 	})

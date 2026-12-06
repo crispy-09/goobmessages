@@ -111,6 +111,7 @@ func (m *Messages) CancelPairing()                      { m.b.CancelPairing() }
 func (m *Messages) Logout()                             { m.b.Logout() }
 func (m *Messages) UseHere() error                      { return m.b.UseHere() }
 func (m *Messages) Conversations() []model.Conversation { return m.b.Conversations() }
+
 // SetViewing is accepted only from the main window: which chat is open there decides what is marked read and which
 // alerts are held back. The menu bar panel runs the same page and must never change it (Wails passes the calling
 // window in ctx; a call from Go has none).

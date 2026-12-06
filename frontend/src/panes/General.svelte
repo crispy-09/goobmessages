@@ -10,6 +10,18 @@
   let atLogin = $state(false)
   launchAtLogin.get().then((v) => (atLogin = v)).catch(() => {})
 
+  // The GoobLink command must be a file named GoobLink (settings.go refuses anything else).
+  async function setLinkPath(input) {
+    const prev = settings.gooblinkPath
+    try {
+      await setSetting('gooblinkPath', input.value.trim())
+    } catch (e) {
+      settings.gooblinkPath = prev
+      input.value = prev
+      toast(String(e?.message ?? e), { tone: 'error' })
+    }
+  }
+
   async function setAtLogin(on) {
     try {
       await launchAtLogin.set(on)
@@ -42,7 +54,7 @@
     <SettingsRow title="Use GoobLink"><Switch checked={settings.gooblink} onchange={(on) => setSetting('gooblink', on)} /></SettingsRow>
     {#if settings.gooblink}
       <SettingsRow title="GoobLink command" description="Leave empty to find GoobLink on the PATH.">
-        <input class="path" value={settings.gooblinkPath} placeholder="GoobLink" aria-label="GoobLink command" onchange={(e) => setSetting('gooblinkPath', e.currentTarget.value.trim())} />
+        <input class="path" value={settings.gooblinkPath} placeholder="GoobLink" aria-label="GoobLink command" onchange={(e) => setLinkPath(e.currentTarget)} />
       </SettingsRow>
     {/if}
   </SettingsGroup>

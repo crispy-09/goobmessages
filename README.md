@@ -80,6 +80,7 @@ Not verified, because it needs a real account or the user's phone: Google sign-i
 - `wails3 package` writes a `build/darwin/Assets.car` that differs each run; it is ignored.
 - Send Later items are kept in `scheduled.json` beside the settings, encrypted with the message cache key from the keyring (the mock uses a fixed key of its own). Until the keyring has given the key, or when there is no keyring, they are kept in memory only and lost on quit. They are sent only while the app runs and is connected; one more than 10 minutes late, one that came due during a sleep or while the app was closed, or one interrupted mid-send asks first. Blocking or deleting a chat cancels its items; signing out, unpairing and a new pairing delete them all. A file that can't be read is kept as `scheduled.json.bad`.
 - Settings live in two places by rule: `Prefs` (backend) hold what the Go side uses, the Settings service holds window-only options and the Go-side feature switches.
+- The window can store only its own settings (an allow-list in `settings.go`); `backend` and the window size are set by Go or by hand. The GoobLink command path must be empty or a file named `GoobLink` (or `GoobLink.exe`).
 - Notification permission is requested asynchronously; the app starts without waiting for the answer.
 
 ## Ideas

@@ -3,9 +3,11 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -84,12 +86,55 @@ func (s *Settings) Float(key string, def float64) float64 {
 	return def
 }
 
-// Set stores one setting and tells every window, so the panel and the main window stay in step. `from` names the
+// pageKeys are the settings the page may store, with their kind ("bool", "number", "string"); they match the
+// defaults in frontend/src/lib/settings.svelte.js. Anything else (such as "backend") is set only by hand in the
+// file or by Go.
+var pageKeys = map[string]string{
+	"tray": "bool", "panelReply": "bool", "trayCount": "bool", "dockBadge": "bool", "sidebarWidth": "number",
+	"showSenderNames": "bool", "showGroupPhotos": "bool", "showReceipts": "bool", "bigEmoji": "bool",
+	"spellcheck": "bool", "compactList": "bool", "sendLater": "bool", "jumpToDate": "bool", "mediaGallery": "bool",
+	"messageInfo": "bool", "blocking": "bool", "convertHeic": "bool", "sleepSummary": "bool", "gooblink": "bool",
+	"gooblinkPath": "string",
+}
+
+// Set is the page's way to store a setting: only the keys in pageKeys, with a value of their kind. The GoobLink
+// command (gooblinkPath, run by gooblink.go) must be empty (look on the PATH) or a file named GoobLink, so the page
+// can't point it at any other program.
+func (s *Settings) Set(key string, value any, from string) error {
+	kind, ok := pageKeys[key]
+	if !ok {
+		return fmt.Errorf("%q is not a setting the window can change", key)
+	}
+	switch v := value.(type) {
+	case bool:
+		ok = kind == "bool"
+	case float64:
+		ok = kind == "number"
+	case string:
+		ok = kind == "string"
+		if key == "gooblinkPath" && v != "" && !isGoobLinkCommand(v) {
+			return errors.New("the GoobLink command must be a file named GoobLink")
+		}
+	default:
+		ok = false
+	}
+	if !ok {
+		return fmt.Errorf("the value for %q is of the wrong kind", key)
+	}
+	return s.set(key, value, from)
+}
+
+func isGoobLinkCommand(p string) bool {
+	name := strings.ToLower(p[strings.LastIndexAny(p, `/\`)+1:]) // either separator: the setting may come from Windows
+	return name == "gooblink" || name == "gooblink.exe"
+}
+
+// set stores one setting and tells every window, so the panel and the main window stay in step. `from` names the
 // window that made the change (any string it picks); the broadcast carries it, so that window can skip its own echo
 // (it already shows the value, and an echo arriving after a newer change would undo that change on screen).
 // Calls run one at a time, so the file and the broadcasts follow the order the changes were made in. (The
 // frontend also sends them one after another: Wails runs each binding call on its own goroutine.)
-func (s *Settings) Set(key string, value any, from string) error {
+func (s *Settings) set(key string, value any, from string) error {
 	s.write.Lock()
 	defer s.write.Unlock()
 	s.mu.Lock()
