@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/wailsapp/wails/v3/pkg/application"
+
 	"goobmessages/internal/model"
 	"goobmessages/internal/storage"
 )
@@ -67,7 +69,13 @@ func newMessages(b Backend, dir string) *Messages {
 	return &Messages{b: b, sched: newScheduler(b, dir)}
 }
 
-func (m *Messages) ServiceStartup(ctx context.Context, _ any) error {
+// Wails calls these only when the signatures match its ServiceStartup / ServiceShutdown interfaces exactly.
+var (
+	_ application.ServiceStartup  = (*Messages)(nil)
+	_ application.ServiceShutdown = (*Messages)(nil)
+)
+
+func (m *Messages) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	m.b.Start(ctx)
 	m.sched.start()
 	return nil

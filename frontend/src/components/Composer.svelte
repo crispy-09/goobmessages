@@ -5,7 +5,7 @@
 -->
 <script>
   import { tick } from 'svelte'
-  import { IconButton, Notice, Menu } from '@goobkit/ui'
+  import { IconButton, Notice, Menu, toast as kitToast } from '@goobkit/ui'
   import Clock from '@lucide/svelte/icons/clock'
   import Camera from '@lucide/svelte/icons/camera'
   import FileUp from '@lucide/svelte/icons/file-up'
@@ -119,7 +119,7 @@
   let held = false
   const canLater = $derived(settings.sendLater && !!text.trim() && !!conv)
   const laterItems = $derived([
-    ...quickTimes().map((q) => ({ label: `${q.label}, ${whenText(q.at)}`, icon: Clock, onSelect: () => schedule(q.at) })),
+    ...quickTimes().map((q) => ({ label: `${q.label} · ${new Date(q.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, icon: Clock, onSelect: () => schedule(q.at) })),
     { label: 'Pick a time…', icon: Clock, onSelect: () => (pickTime = true) },
   ])
   function openLater(el) {
@@ -147,7 +147,7 @@
       drafts[conv.id] = ''
       await tick()
       resize()
-      toast(`Scheduled for ${whenText(at)}`)
+      kitToast(`Scheduled for ${whenText(at)}`)
     } catch (e) { toast(e) }
   }
 </script>

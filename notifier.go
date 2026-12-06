@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"os"
 	"sync"
 	"time"
 
@@ -48,6 +49,13 @@ func (n *Notifier) OnResponse(fn func(notifications.NotificationResult)) {
 // (no D-Bus service, notifications refused) leaves the notifier off; the rest of the app is unaffected.
 func (n *Notifier) Start(ctx context.Context) {
 	n.ctx = ctx
+	if os.Getenv("GOOBMESSAGES_NO_NOTIFY") != "" { // development: never ask the system for permission
+		return
+	}
+	go n.startAsync() // the permission question can wait for an answer; the window must not
+}
+
+func (n *Notifier) startAsync() {
 	if ok, err := n.svc.CheckNotificationAuthorization(); err != nil {
 		log.Printf("notifications unavailable: %v", err)
 		return
