@@ -22,20 +22,25 @@
 {#if items.length}
   <div class="list" role="region" aria-label="Scheduled messages">
     {#each items as it (it.id)}
-      <div class="item" class:stale={it.state !== 'waiting'}>
+      <div class="item" class:stale={it.state === 'stale' || it.state === 'failed'}>
         <div class="bubble">{it.text}</div>
         <div class="meta">
           {#if it.state === 'waiting'}
             <Clock size={13} strokeWidth={2} aria-hidden="true" />
             <span>Sends {whenText(it.at)}, while GoobMessages is open and connected.</span>
+          {:else if it.state === 'sending'}
+            <Clock size={13} strokeWidth={2} aria-hidden="true" />
+            <span>Sending…</span>
           {:else}
             <CircleAlert size={13} strokeWidth={2} aria-hidden="true" />
             <span>{it.state === 'failed' ? `Couldn't send: ${it.error}` : 'The time passed while GoobMessages was closed, asleep or offline. Send it now?'}</span>
           {/if}
-          <span class="grow"></span>
-          {#if it.state !== 'waiting'}<Button size="sm" variant="primary" onclick={() => run(api.sendScheduledNow(it.id))}>Send now</Button>{/if}
-          <Button size="sm" onclick={() => edit(it)}>Edit</Button>
-          <Button size="sm" onclick={() => run(api.cancelScheduled(it.id))}>{it.state === 'waiting' ? 'Cancel' : 'Delete'}</Button>
+          {#if it.state !== 'sending'}
+            <span class="grow"></span>
+            {#if it.state !== 'waiting'}<Button size="sm" variant="primary" onclick={() => run(api.sendScheduledNow(it.id))}>Send now</Button>{/if}
+            <Button size="sm" onclick={() => edit(it)}>Edit</Button>
+            <Button size="sm" onclick={() => run(api.cancelScheduled(it.id))}>{it.state === 'waiting' ? 'Cancel' : 'Delete'}</Button>
+          {/if}
         </div>
       </div>
     {/each}

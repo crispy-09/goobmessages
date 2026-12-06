@@ -88,7 +88,7 @@ func (m *Messages) ScheduleText(cid, text, replyTo string, at int64) (Scheduled,
 }
 func (m *Messages) Scheduled(cid string) []Scheduled              { return m.sched.list(cid) }
 func (m *Messages) EditScheduled(id, text string, at int64) error { return m.sched.edit(id, text, at) }
-func (m *Messages) CancelScheduled(id string)                     { m.sched.cancel(id) }
+func (m *Messages) CancelScheduled(id string) error               { return m.sched.cancel(id) }
 func (m *Messages) SendScheduledNow(id string) error              { return m.sched.sendNow(id) }
 
 func (m *Messages) GetStatus() Status                   { return m.b.GetStatus() }

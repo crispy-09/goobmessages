@@ -24,11 +24,20 @@ type Scheduled struct {
 	Text           string `json:"text"`
 	ReplyTo        string `json:"replyTo"`
 	At             int64  `json:"at"`    // unix milliseconds
-	State          string `json:"state"` // waiting, stale (overdue, asks), failed
+	State          string `json:"state"` // waiting, sending, stale (overdue, asks), failed
 	Error          string `json:"error,omitempty"`
 }
 
 const staleAfter = 10 * time.Minute
+
+const (
+	stateWaiting = "waiting"
+	stateSending = "sending" // handed to the backend: it can't be edited or cancelled any more
+	stateStale   = "stale"
+	stateFailed  = "failed"
+)
+
+var errSending = errors.New("that message is being sent and can't be changed now")
 
 type scheduler struct {
 	b     Backend
@@ -50,8 +59,8 @@ func newScheduler(b Backend, dir string) *scheduler {
 func (s *scheduler) start() {
 	s.mu.Lock()
 	for i := range s.items { // whatever came due while the app was closed asks first
-		if s.items[i].State == "waiting" && s.overdue(s.items[i]) {
-			s.items[i].State = "stale"
+		if s.items[i].State == stateWaiting && s.overdue(s.items[i]) {
+			s.items[i].State = stateStale
 		}
 	}
 	s.saveLocked()
@@ -90,47 +99,67 @@ func (s *scheduler) loop() {
 }
 
 // fire sends what is due, and marks stale what is far overdue. After a sleep, anything that came due during it is
-// stale, however little it is overdue.
+// stale, however little it is overdue. What is sent is marked "sending" under the lock first, so an edit, a cancel
+// or "Send now" in the meantime is refused instead of being lost.
 func (s *scheduler) fire(woke bool) {
+	st := s.b.GetStatus()
+	ready := st.Phase == PhaseReady && !st.Inactive // not connected: it waits, and turns stale if that lasts
 	s.mu.Lock()
 	var due []Scheduled
 	changed := false
 	for i := range s.items {
 		it := &s.items[i]
-		if it.State != "waiting" || s.now().UnixMilli() < it.At {
+		if it.State != stateWaiting || s.now().UnixMilli() < it.At {
 			continue
 		}
 		if s.overdue(*it) || woke {
-			it.State = "stale"
+			it.State = stateStale
 			changed = true
 			continue
 		}
+		if !ready {
+			continue
+		}
+		it.State = stateSending
+		changed = true
 		due = append(due, *it)
+	}
+	if changed {
+		s.saveLocked()
 	}
 	s.mu.Unlock()
 	if changed {
 		s.changed()
 	}
 	for _, it := range due {
-		st := s.b.GetStatus()
-		if st.Phase != PhaseReady || st.Inactive {
-			continue // not connected: it waits, and turns stale if that lasts
-		}
-		err := s.b.SendText(it.ConversationID, it.Text, it.ReplyTo)
-		s.mu.Lock()
-		if err != nil {
-			for i := range s.items {
-				if s.items[i].ID == it.ID {
-					s.items[i].State, s.items[i].Error = "failed", err.Error()
-				}
-			}
-		} else {
-			s.removeLocked(it.ID)
-		}
-		s.saveLocked()
-		s.mu.Unlock()
-		s.changed()
+		_ = s.deliver(it)
 	}
+}
+
+// deliver sends an item already marked "sending": it is removed when sent, marked failed when not.
+func (s *scheduler) deliver(it Scheduled) error {
+	err := s.b.SendText(it.ConversationID, it.Text, it.ReplyTo)
+	s.mu.Lock()
+	if err != nil {
+		if p := s.findLocked(it.ID); p != nil {
+			p.State, p.Error = stateFailed, err.Error()
+		}
+	} else {
+		s.removeLocked(it.ID)
+	}
+	s.saveLocked()
+	s.mu.Unlock()
+	s.changed()
+	return err
+}
+
+func (s *scheduler) findLocked(id string) *Scheduled {
+	for i := range s.items {
+		if s.items[i].ID == id {
+			return &s.items[i]
+		}
+	}
+	return nil
 }
 
 func (s *scheduler) changed() { emit("scheduled:changed", nil) }
@@ -160,7 +189,7 @@ func (s *scheduler) add(cid, text, replyTo string, at int64) (Scheduled, error) 
 	if at <= s.now().UnixMilli() {
 		return Scheduled{}, errors.New("pick a time in the future")
 	}
-	it := Scheduled{ID: fmt.Sprintf("s%d", s.now().UnixNano()), ConversationID: cid, Text: text, ReplyTo: replyTo, At: at, State: "waiting"}
+	it := Scheduled{ID: fmt.Sprintf("s%d", s.now().UnixNano()), ConversationID: cid, Text: text, ReplyTo: replyTo, At: at, State: stateWaiting}
 	s.mu.Lock()
 	s.items = append(s.items, it)
 	s.saveLocked()
@@ -187,28 +216,34 @@ func (s *scheduler) edit(id, text string, at int64) error {
 		return errors.New("a message and a time in the future are needed")
 	}
 	s.mu.Lock()
-	found := false
-	for i := range s.items {
-		if s.items[i].ID == id {
-			s.items[i].Text, s.items[i].At, s.items[i].State, s.items[i].Error = text, at, "waiting", ""
-			found = true
-		}
+	p := s.findLocked(id)
+	switch {
+	case p == nil:
+		s.mu.Unlock()
+		return errors.New("that message is no longer scheduled")
+	case p.State == stateSending:
+		s.mu.Unlock()
+		return errSending
 	}
+	p.Text, p.At, p.State, p.Error = text, at, stateWaiting, ""
 	s.saveLocked()
 	s.mu.Unlock()
-	if !found {
-		return errors.New("that message is no longer scheduled")
-	}
 	s.changed()
 	return nil
 }
 
-func (s *scheduler) cancel(id string) {
+// cancel deletes a waiting, stale or failed message; one being sent can't be stopped any more.
+func (s *scheduler) cancel(id string) error {
 	s.mu.Lock()
+	if p := s.findLocked(id); p != nil && p.State == stateSending {
+		s.mu.Unlock()
+		return errSending
+	}
 	s.removeLocked(id)
 	s.saveLocked()
 	s.mu.Unlock()
 	s.changed()
+	return nil
 }
 
 // sendNow answers the question for a stale or failed message: yes, send it now.
@@ -228,6 +263,10 @@ func (s *scheduler) sendNow(id string) error {
 	if err := s.b.SendText(it.ConversationID, it.Text, it.ReplyTo); err != nil {
 		return err
 	}
-	s.cancel(id)
+	s.mu.Lock()
+	s.removeLocked(id)
+	s.saveLocked()
+	s.mu.Unlock()
+	s.changed()
 	return nil
 }

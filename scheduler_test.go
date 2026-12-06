@@ -1,21 +1,46 @@
 package main
 
 import (
+	"sync"
 	"testing"
 	"time"
 )
 
+// fakeSender records what it sends. With gate set, each SendText reports on started and then waits for gate.
 type fakeSender struct {
 	Backend
-	sent  []string
-	phase string
+	mu      sync.Mutex
+	sent    []string
+	phase   string
+	gate    chan struct{}
+	started chan struct{}
 }
 
 func (f *fakeSender) SendText(cid, text, replyTo string) error {
+	if f.gate != nil {
+		f.started <- struct{}{}
+		<-f.gate
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.sent = append(f.sent, cid+":"+text)
 	return nil
 }
-func (f *fakeSender) GetStatus() Status { return Status{Phase: f.phase} }
+func (f *fakeSender) GetStatus() Status {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return Status{Phase: f.phase}
+}
+func (f *fakeSender) sentList() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.sent...)
+}
+func (f *fakeSender) setPhase(p string) { f.mu.Lock(); f.phase = p; f.mu.Unlock() }
+
+func gatedSender() *fakeSender {
+	return &fakeSender{phase: PhaseReady, gate: make(chan struct{}), started: make(chan struct{}, 4)}
+}
 
 func TestSchedulerSendsWhenDueAndConnected(t *testing.T) {
 	f := &fakeSender{phase: PhaseReady}
@@ -26,13 +51,13 @@ func TestSchedulerSendsWhenDueAndConnected(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.fire(false)
-	if len(f.sent) != 0 {
+	if len(f.sentList()) != 0 {
 		t.Fatal("sent early")
 	}
 	now = now.Add(61 * time.Second)
 	s.fire(false)
-	if len(f.sent) != 1 || len(s.list("")) != 0 {
-		t.Fatalf("sent=%v left=%v", f.sent, s.list(""))
+	if len(f.sentList()) != 1 || len(s.list("")) != 0 {
+		t.Fatalf("sent=%v left=%v", f.sentList(), s.list(""))
 	}
 }
 
@@ -44,16 +69,16 @@ func TestSchedulerWaitsWhenNotConnectedThenAsks(t *testing.T) {
 	s.add("c1", "hi", "", now.Add(time.Minute).UnixMilli())
 	now = now.Add(2 * time.Minute)
 	s.fire(false)
-	if len(f.sent) != 0 || s.list("")[0].State != "waiting" {
+	if len(f.sentList()) != 0 || s.list("")[0].State != "waiting" {
 		t.Fatal("should wait while offline")
 	}
 	now = now.Add(11 * time.Minute)
-	f.phase = PhaseReady
+	f.setPhase(PhaseReady)
 	s.fire(false)
-	if len(f.sent) != 0 || s.list("")[0].State != "stale" {
+	if len(f.sentList()) != 0 || s.list("")[0].State != "stale" {
 		t.Fatalf("a long-overdue message must ask, not send: %v", s.list(""))
 	}
-	if err := s.sendNow(s.list("")[0].ID); err != nil || len(f.sent) != 1 {
+	if err := s.sendNow(s.list("")[0].ID); err != nil || len(f.sentList()) != 1 {
 		t.Fatal("send now should send")
 	}
 }
@@ -67,11 +92,45 @@ func TestSchedulerSleepMakesDueMessagesStaleAndSurvivesRestart(t *testing.T) {
 	s.add("c1", "a", "", now.Add(time.Minute).UnixMilli())
 	now = now.Add(90 * time.Second)
 	s.fire(true) // the clock jumped
-	if s.list("")[0].State != "stale" || len(f.sent) != 0 {
+	if s.list("")[0].State != "stale" || len(f.sentList()) != 0 {
 		t.Fatal("after sleep a due message asks")
 	}
 	s2 := newScheduler(f, dir) // a restart reads it back
 	if len(s2.list("")) != 1 {
 		t.Fatal("not persisted")
+	}
+}
+
+// Editing or cancelling a message while it is being sent is refused (it can no longer be changed), and the list
+// says it is being sent.
+func TestSchedulerEditAndCancelRefusedWhileSending(t *testing.T) {
+	f := gatedSender()
+	s := newScheduler(f, t.TempDir())
+	now := time.Now()
+	var mu sync.Mutex
+	s.now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	it, _ := s.add("c1", "old", "", now.Add(time.Minute).UnixMilli())
+	mu.Lock()
+	now = now.Add(61 * time.Second)
+	mu.Unlock()
+	done := make(chan struct{})
+	go func() { s.fire(false); close(done) }()
+	<-f.started
+	if got := s.list("")[0].State; got != "sending" {
+		t.Fatalf("state while sending = %q", got)
+	}
+	if err := s.edit(it.ID, "new", now.Add(time.Hour).UnixMilli()); err == nil {
+		t.Fatal("edit during a send must fail")
+	}
+	if err := s.cancel(it.ID); err == nil {
+		t.Fatal("cancel during a send must fail")
+	}
+	close(f.gate)
+	<-done
+	if got := f.sentList(); len(got) != 1 || got[0] != "c1:old" {
+		t.Fatalf("sent %v", got)
+	}
+	if len(s.list("")) != 0 {
+		t.Fatal("a sent message stays listed")
 	}
 }
