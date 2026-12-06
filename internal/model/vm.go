@@ -137,6 +137,8 @@ type Conversation struct {
 	LatestMsgID    string   `json:"-"`
 	HasGroupAvatar bool     `json:"hasGroupAvatar"`
 	IsRCS          bool     `json:"isRcs"`
+	// CallNumber is the other side's number in a one-to-one chat (for the GoobLink call button), else empty.
+	CallNumber string `json:"callNumber"`
 	Participants   []string `json:"participants"` // display names of others, for group headers
 	// ContactIDs are the participant ids that are saved contacts on the phone (link previews default to these).
 	ContactIDs []string `json:"contactIds"`
@@ -341,6 +343,9 @@ func ConvertConversation(c *gmproto.Conversation) Conversation {
 		if name != "" {
 			vm.Participants = append(vm.Participants, name)
 		}
+	}
+	if !vm.IsGroup && len(vm.Numbers) == 1 {
+		vm.CallNumber = vm.Numbers[0]
 	}
 	return vm
 }

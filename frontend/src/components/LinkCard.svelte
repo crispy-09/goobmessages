@@ -40,7 +40,7 @@
 <style>
   .slot { min-height: 1px; }
   .card {
-    display: flex; align-items: center; gap: var(--space-4); width: 270px; max-width: 100%; padding: var(--space-3); border-radius: var(--radius-xl);
+    display: flex; align-items: center; gap: var(--space-4); width: 270px; max-width: 100%; padding: var(--space-3); border-radius: var(--radius-xs) var(--radius-xs) var(--radius-xl) var(--radius-xl);
     background: var(--fill); color: var(--text); text-decoration: none; overflow: hidden; cursor: pointer;
   }
   .card:hover { background: var(--pressed); }

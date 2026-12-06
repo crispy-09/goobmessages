@@ -129,7 +129,7 @@
   {:else if kind === 'image'}
     {#if url}
       <button class="pic" onclick={() => onview({ url, mime: media.mime, name: media.name, media })} aria-label={`Open ${media.name || 'picture'}`}>
-        <img src={url} alt={media.name || 'Picture'} style="aspect-ratio:{aspect}" draggable="false" onerror={displayError} />
+        <img src={url} alt={media.name || 'Picture'} style="aspect-ratio:{aspect}" draggable="false" decoding="sync" class="shown" onerror={displayError} />
       </button>
     {:else}
       <div class="ph" style="aspect-ratio:{aspect}">{#if loading}<Spinner size={20} />{/if}</div>

@@ -77,11 +77,16 @@ func main() {
 	}
 
 	var mw *application.WebviewWindow
+	convertHEICOn = func() bool { return settings.Bool("convertHeic", true) }
+	sleepSummaryOn = func() bool { return settings.Bool("sleepSummary", true) }
+	msgSvc := newMessages(backend, settingsDir(folder))
+	msgSvc.gate = func() bool { return settings.Bool("gooblink", false) }
+	msgSvc.linkBin = func() string { return settings.String("gooblinkPath", "") }
 	var tray *Tray
 	app = application.New(application.Options{
 		Name:        appName,
 		Description: "SMS and RCS client for Google Messages",
-		Services: []application.Service{application.NewService(settings), application.NewService(&Messages{b: backend}),
+		Services: []application.Service{application.NewService(settings), application.NewService(msgSvc),
 			application.NewService(suiteTheme), application.NewService(notifySvc), application.NewService(dockSvc)},
 		Assets: application.AssetOptions{
 			Handler:    application.AssetFileServerFS(assets),

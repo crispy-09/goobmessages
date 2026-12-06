@@ -85,7 +85,14 @@ func (n *Notifier) Enqueue(a model.Alert) {
 }
 
 // BeginCatchUp holds alerts (launch, wake, reconnect); they are summarised when catch-up ends.
+// sleepSummaryOn is the "Summarise what arrived while away" switch (set from the settings in main.go): off, every
+// message gets its own banner after a wake or reconnect.
+var sleepSummaryOn = func() bool { return true }
+
 func (n *Notifier) BeginCatchUp() {
+	if !sleepSummaryOn() {
+		return
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.catchUp = true

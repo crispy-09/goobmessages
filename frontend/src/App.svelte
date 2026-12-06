@@ -151,6 +151,8 @@
 <Toaster />
 
 <style>
+  /* what is behind a dialog fades back so the dialog alone has the eye */
+  :global(.gk-dialog::backdrop) { background: color-mix(in srgb, var(--bg) 62%, transparent); backdrop-filter: blur(3px); }
   .stage { position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0; }
   .thread { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .banner { flex: none; padding: var(--space-4) var(--space-5) 0; }

@@ -150,3 +150,12 @@ func writeFileAtomic(path string, data []byte) error {
 	}
 	return os.Rename(tmp.Name(), path)
 }
+
+// settingsDir is the app's own folder in the user's config folder (settings.json, scheduled.json live there).
+func settingsDir(folder string) string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		dir = os.TempDir()
+	}
+	return filepath.Join(dir, folder)
+}

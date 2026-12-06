@@ -118,6 +118,9 @@
   .me .col { align-items: flex-end; }
   .sender { font-size: var(--text-sm); color: var(--text-2); margin: 0 0 2px var(--space-5); }
 
+  .stack :global(.slot) { max-width: 100%; margin-top: -2px; }
+  .stack > .bubble:has(+ :global(.slot)) { border-bottom-left-radius: var(--radius-xs); border-bottom-right-radius: var(--radius-xs); }
+  .me :global(.card) { background: color-mix(in srgb, var(--accent) 16%, var(--bg)); }
   .stack { position: relative; display: flex; flex-direction: column; align-items: inherit; gap: 2px; max-width: 100%; }
   .stack.has-reactions { margin-top: var(--space-4); }
 
@@ -125,10 +128,11 @@
     padding: 7px var(--space-5) 8px; border-radius: var(--radius-bubble); line-height: var(--leading); font-size: var(--text-base);
     white-space: pre-wrap; overflow-wrap: anywhere; background: var(--fill); color: var(--text); max-width: 100%; unicode-bidi: plaintext; text-align: start;
   }
-  .me .bubble { background: var(--accent); color: var(--on-accent); }
+  /* sent: a tint of the accent with normal text, which keeps the text contrast for any accent */
+  .me .bubble { background: color-mix(in srgb, var(--accent) 26%, var(--bg)); color: var(--text); }
   .bubble.failed { background: var(--error-bg); color: var(--on-error); }
   .bubble a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-  .me .bubble a { color: inherit; }
+  .me .bubble a { color: var(--accent-text); }
   .bubble.failed a { color: inherit; }
 
   /* runs: the corners on the side of a neighbouring bubble of the same sender square off */
@@ -155,7 +159,7 @@
     display: inline-flex; align-items: center; gap: 2px; border: 2px solid var(--bg); background: var(--raised); box-shadow: var(--shadow-sm); color: var(--text);
     border-radius: var(--radius-full); padding: 0 6px; font-size: var(--text-md); line-height: 1.5; cursor: pointer;
   }
-  .chip.mine { background: var(--accent); color: var(--on-accent); }
+  .chip.mine { background: color-mix(in srgb, var(--accent) 26%, var(--bg)); color: var(--text); }
   .chip small { font-size: var(--text-xs); }
 
   .status { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-xs); color: var(--text-2); margin: 2px var(--space-4) 0; }

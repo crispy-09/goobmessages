@@ -4,10 +4,10 @@
   import { shortcutGroups } from '../lib/keys.js'
 
   let { open = $bindable(false) } = $props()
-  const show = (k) => (k.includes('+') && k.length > 1 ? formatShortcut(k) : k)
+  const show = (k) => (k.includes('+') && k.length > 1 ? formatShortcut(k).replace('ENTER', 'Enter') : k)
 </script>
 
-<Dialog bind:open title="Keyboard shortcuts" width={460}>
+<Dialog bind:open title="Keyboard shortcuts" width={720}>
   <div class="groups">
     {#each shortcutGroups as g}
       <section>
@@ -27,7 +27,8 @@
 </Dialog>
 
 <style>
-  .groups { display: flex; flex-direction: column; gap: var(--space-6); max-height: 60vh; overflow: auto; }
+  .groups { columns: 2; column-gap: var(--space-8); }
+  section { break-inside: avoid; margin-bottom: var(--space-6); }
   h3 { margin: 0 0 var(--space-3); font-size: var(--text-xs); font-weight: var(--weight-semibold); color: var(--text-2); }
   dl { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); }
   .row { display: flex; align-items: center; gap: var(--space-5); }

@@ -468,7 +468,11 @@ func (m *Mock) emitStatus() {
 func (m *Mock) listLocked() []model.Conversation {
 	out := make([]model.Conversation, 0, len(m.convs))
 	for _, c := range m.convs {
-		out = append(out, c.c)
+		cv := c.c
+		if !cv.IsGroup && !cv.ReadOnly {
+			cv.CallNumber = "+1555" + strconv.Itoa(int(c.seed%9000000)+1000000)
+		}
+		out = append(out, cv)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Pinned != out[j].Pinned {
@@ -617,6 +621,8 @@ func (m *Mock) DeleteConversation(cid string) error {
 	m.emitConversations()
 	return nil
 }
+
+func (m *Mock) BlockConversation(cid string, report bool) error { return m.DeleteConversation(cid) }
 
 func (m *Mock) Contacts() ([]Contact, error) {
 	out := []Contact{}

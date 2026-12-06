@@ -34,6 +34,7 @@ type Backend interface {
 	SetTyping(cid string)
 	SetArchived(cid string, archived bool) error
 	DeleteConversation(cid string) error
+	BlockConversation(cid string, report bool) error
 	Contacts() ([]Contact, error)
 	HideAlerts(cid string, hide bool)
 	SetPinned(cid string, pinned bool) error
@@ -54,10 +55,33 @@ type Backend interface {
 }
 
 // Messages is the Wails service the page calls: every method goes to the chosen Backend.
-type Messages struct{ b Backend }
+type Messages struct {
+	b     Backend
+	sched *scheduler
+	// the GoobLink hooks (gooblink.go): whether the switch is on, and the command's path
+	gate    func() bool
+	linkBin func() string
+}
 
-func (m *Messages) ServiceStartup(ctx context.Context, _ any) error { m.b.Start(ctx); return nil }
-func (m *Messages) ServiceShutdown() error                          { m.b.Stop(); return nil }
+func newMessages(b Backend, dir string) *Messages {
+	return &Messages{b: b, sched: newScheduler(b, dir)}
+}
+
+func (m *Messages) ServiceStartup(ctx context.Context, _ any) error {
+	m.b.Start(ctx)
+	m.sched.start()
+	return nil
+}
+func (m *Messages) ServiceShutdown() error { m.sched.close(); m.b.Stop(); return nil }
+
+// Send Later (scheduler.go).
+func (m *Messages) ScheduleText(cid, text, replyTo string, at int64) (Scheduled, error) {
+	return m.sched.add(cid, text, replyTo, at)
+}
+func (m *Messages) Scheduled(cid string) []Scheduled              { return m.sched.list(cid) }
+func (m *Messages) EditScheduled(id, text string, at int64) error { return m.sched.edit(id, text, at) }
+func (m *Messages) CancelScheduled(id string)                     { m.sched.cancel(id) }
+func (m *Messages) SendScheduledNow(id string) error              { return m.sched.sendNow(id) }
 
 func (m *Messages) GetStatus() Status                   { return m.b.GetStatus() }
 func (m *Messages) StartPairing()                       { m.b.StartPairing() }
@@ -78,7 +102,10 @@ func (m *Messages) SetTyping(cid string) { m.b.SetTyping(cid) }
 func (m *Messages) SetArchived(cid string, archived bool) error {
 	return m.b.SetArchived(cid, archived)
 }
-func (m *Messages) DeleteConversation(cid string) error        { return m.b.DeleteConversation(cid) }
+func (m *Messages) DeleteConversation(cid string) error { return m.b.DeleteConversation(cid) }
+func (m *Messages) BlockConversation(cid string, report bool) error {
+	return m.b.BlockConversation(cid, report)
+}
 func (m *Messages) Contacts() ([]Contact, error)               { return m.b.Contacts() }
 func (m *Messages) HideAlerts(cid string, hide bool)           { m.b.HideAlerts(cid, hide) }
 func (m *Messages) SetPinned(cid string, pinned bool) error    { return m.b.SetPinned(cid, pinned) }

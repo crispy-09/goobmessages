@@ -1,0 +1,233 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+	"time"
+)
+
+// Send Later. A scheduled message waits in a file in the settings folder and is sent by this program, so it goes
+// out only while GoobMessages is running and connected (the phone has no timer for it). One that is more than
+// staleAfter overdue when its time comes (the Mac slept, or the app was closed) is never sent on its own: it is
+// marked stale and the page asks. The scheduler works through the Backend interface, so the mock and the real
+// backend behave the same.
+
+// Scheduled is one waiting message.
+type Scheduled struct {
+	ID             string `json:"id"`
+	ConversationID string `json:"conversationId"`
+	Text           string `json:"text"`
+	ReplyTo        string `json:"replyTo"`
+	At             int64  `json:"at"`    // unix milliseconds
+	State          string `json:"state"` // waiting, stale (overdue, asks), failed
+	Error          string `json:"error,omitempty"`
+}
+
+const staleAfter = 10 * time.Minute
+
+type scheduler struct {
+	b     Backend
+	path  string
+	mu    sync.Mutex
+	items []Scheduled
+	stop  chan struct{}
+	now   func() time.Time
+}
+
+func newScheduler(b Backend, dir string) *scheduler {
+	s := &scheduler{b: b, path: filepath.Join(dir, "scheduled.json"), stop: make(chan struct{}), now: time.Now}
+	if data, err := os.ReadFile(s.path); err == nil {
+		_ = json.Unmarshal(data, &s.items)
+	}
+	return s
+}
+
+func (s *scheduler) start() {
+	s.mu.Lock()
+	for i := range s.items { // whatever came due while the app was closed asks first
+		if s.items[i].State == "waiting" && s.overdue(s.items[i]) {
+			s.items[i].State = "stale"
+		}
+	}
+	s.saveLocked()
+	s.mu.Unlock()
+	go s.loop()
+}
+
+func (s *scheduler) close() {
+	select {
+	case <-s.stop:
+	default:
+		close(s.stop)
+	}
+}
+
+func (s *scheduler) overdue(it Scheduled) bool {
+	return s.now().Sub(time.UnixMilli(it.At)) > staleAfter
+}
+
+func (s *scheduler) loop() {
+	const tick = 5 * time.Second
+	t := time.NewTicker(tick)
+	defer t.Stop()
+	last := s.now().Round(0)
+	for {
+		select {
+		case <-s.stop:
+			return
+		case <-t.C:
+		}
+		now := s.now().Round(0)
+		woke := now.Sub(last) > 4*tick // the clock jumped: the Mac slept
+		last = now
+		s.fire(woke)
+	}
+}
+
+// fire sends what is due, and marks stale what is far overdue. After a sleep, anything that came due during it is
+// stale, however little it is overdue.
+func (s *scheduler) fire(woke bool) {
+	s.mu.Lock()
+	var due []Scheduled
+	changed := false
+	for i := range s.items {
+		it := &s.items[i]
+		if it.State != "waiting" || s.now().UnixMilli() < it.At {
+			continue
+		}
+		if s.overdue(*it) || woke {
+			it.State = "stale"
+			changed = true
+			continue
+		}
+		due = append(due, *it)
+	}
+	s.mu.Unlock()
+	if changed {
+		s.changed()
+	}
+	for _, it := range due {
+		st := s.b.GetStatus()
+		if st.Phase != PhaseReady || st.Inactive {
+			continue // not connected: it waits, and turns stale if that lasts
+		}
+		err := s.b.SendText(it.ConversationID, it.Text, it.ReplyTo)
+		s.mu.Lock()
+		if err != nil {
+			for i := range s.items {
+				if s.items[i].ID == it.ID {
+					s.items[i].State, s.items[i].Error = "failed", err.Error()
+				}
+			}
+		} else {
+			s.removeLocked(it.ID)
+		}
+		s.saveLocked()
+		s.mu.Unlock()
+		s.changed()
+	}
+}
+
+func (s *scheduler) changed() { emit("scheduled:changed", nil) }
+
+func (s *scheduler) removeLocked(id string) {
+	for i := range s.items {
+		if s.items[i].ID == id {
+			s.items = append(s.items[:i], s.items[i+1:]...)
+			return
+		}
+	}
+}
+
+func (s *scheduler) saveLocked() {
+	data, _ := json.MarshalIndent(s.items, "", " ")
+	_ = os.MkdirAll(filepath.Dir(s.path), 0o700)
+	tmp := s.path + ".tmp"
+	if os.WriteFile(tmp, data, 0o600) == nil {
+		_ = os.Rename(tmp, s.path)
+	}
+}
+
+func (s *scheduler) add(cid, text, replyTo string, at int64) (Scheduled, error) {
+	if text == "" {
+		return Scheduled{}, errors.New("there is nothing to send")
+	}
+	if at <= s.now().UnixMilli() {
+		return Scheduled{}, errors.New("pick a time in the future")
+	}
+	it := Scheduled{ID: fmt.Sprintf("s%d", s.now().UnixNano()), ConversationID: cid, Text: text, ReplyTo: replyTo, At: at, State: "waiting"}
+	s.mu.Lock()
+	s.items = append(s.items, it)
+	s.saveLocked()
+	s.mu.Unlock()
+	s.changed()
+	return it, nil
+}
+
+func (s *scheduler) list(cid string) []Scheduled {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []Scheduled{}
+	for _, it := range s.items {
+		if cid == "" || it.ConversationID == cid {
+			out = append(out, it)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].At < out[j].At })
+	return out
+}
+
+func (s *scheduler) edit(id, text string, at int64) error {
+	if text == "" || at <= s.now().UnixMilli() {
+		return errors.New("a message and a time in the future are needed")
+	}
+	s.mu.Lock()
+	found := false
+	for i := range s.items {
+		if s.items[i].ID == id {
+			s.items[i].Text, s.items[i].At, s.items[i].State, s.items[i].Error = text, at, "waiting", ""
+			found = true
+		}
+	}
+	s.saveLocked()
+	s.mu.Unlock()
+	if !found {
+		return errors.New("that message is no longer scheduled")
+	}
+	s.changed()
+	return nil
+}
+
+func (s *scheduler) cancel(id string) {
+	s.mu.Lock()
+	s.removeLocked(id)
+	s.saveLocked()
+	s.mu.Unlock()
+	s.changed()
+}
+
+// sendNow answers the question for a stale or failed message: yes, send it now.
+func (s *scheduler) sendNow(id string) error {
+	s.mu.Lock()
+	var it *Scheduled
+	for i := range s.items {
+		if s.items[i].ID == id {
+			c := s.items[i]
+			it = &c
+		}
+	}
+	s.mu.Unlock()
+	if it == nil {
+		return errors.New("that message is no longer scheduled")
+	}
+	if err := s.b.SendText(it.ConversationID, it.Text, it.ReplyTo); err != nil {
+		return err
+	}
+	s.cancel(id)
+	return nil
+}

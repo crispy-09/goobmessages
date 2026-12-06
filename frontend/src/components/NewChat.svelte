@@ -137,6 +137,7 @@
   .chip { display: inline-flex; align-items: center; gap: var(--space-2); background: var(--fill); border-radius: var(--radius-full); padding: 1px var(--space-3) 1px var(--space-4); font-size: var(--text-md); }
   .chip button { border: none; background: none; color: var(--text-2); display: grid; place-items: center; padding: 2px; border-radius: var(--radius-full); cursor: pointer; }
   .chip button:hover { background: var(--pressed); }
+  input:focus, input:focus-visible { outline: none; box-shadow: none; }
   input { flex: 1; min-width: 120px; border: none; outline: none; background: none; color: var(--text); font: inherit; padding: 3px 0; }
   input::placeholder { color: var(--placeholder); }
   .contacts { height: 280px; overflow-y: auto; margin: 0 calc(-1 * var(--space-3)); padding: 0 var(--space-3); }

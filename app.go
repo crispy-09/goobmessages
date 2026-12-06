@@ -23,6 +23,7 @@ import (
 	"go.mau.fi/mautrix-gmessages/pkg/libgm/gmproto"
 	"go.mau.fi/mautrix-gmessages/pkg/libgm/util"
 	"go.mau.fi/util/exhttp"
+	"go.mau.fi/util/ptr"
 
 	"goobmessages/internal/model"
 	"goobmessages/internal/msgcache"
@@ -968,6 +969,34 @@ func (a *App) DeleteConversation(cid string) error {
 	return nil
 }
 
+// BlockConversation blocks the sender on the phone (it moves the chat to Spam & blocked there), and with report
+// also reports it as spam. Same request as deleting, with the block actions (Swift app: blockConversation).
+func (a *App) BlockConversation(cid string, report bool) error {
+	cli, ctx, err := a.client()
+	if err != nil {
+		return err
+	}
+	conv, _ := a.store.Conversation(cid)
+	phone := ""
+	if !conv.IsGroup && len(conv.Numbers) == 1 {
+		phone = conv.Numbers[0]
+	}
+	action := gmproto.ConversationActionStatus_BLOCK
+	if report {
+		action = gmproto.ConversationActionStatus_BLOCK_AND_REPORT
+	}
+	req := &gmproto.UpdateConversationRequest{Action: action, ConversationID: cid,
+		Data: &gmproto.UpdateConversationRequest_DeleteData{DeleteData: &gmproto.DeleteConversationData{ConversationID: cid, Phone: ptr.NonZero(phone)}}}
+	if _, err := cli.UpdateConversation(ctx, req); err != nil {
+		a.log.Warn().Err(err).Msg("Block failed")
+		return err
+	}
+	a.store.RemoveConversation(cid)
+	a.forgetCached(cid)
+	a.emitConversations()
+	return nil
+}
+
 // Contact is a phone contact for the new-message picker.
 type Contact struct {
 	Name   string `json:"name"`
@@ -1186,6 +1215,7 @@ func (a *App) sendAttachment(cid, name, mime string, data []byte) error {
 	if mime == "" || mime == "application/octet-stream" {
 		mime = detectMime(name, data)
 	}
+	name, mime, data = attachmentForSend(name, mime, data)
 	name = sanitizeFilename(name)
 	tmpID := util.GenerateTmpID()
 	local := model.NewLocalMessage("", tmpID, cid, "", 1, time.Now())
