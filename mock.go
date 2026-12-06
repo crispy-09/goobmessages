@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
+	"go.mau.fi/mautrix-gmessages/pkg/libgm/gmproto"
 
 	"goobmessages/internal/model"
 	"goobmessages/internal/storage"
@@ -101,6 +102,10 @@ func (m *Mock) Start(ctx context.Context) {
 	m.notif.Start(ctx)
 	m.notif.OnResponse(m.onNotification)
 	go func() { time.Sleep(300 * time.Millisecond); m.emitStatus() }()
+	// GOOBMESSAGES_MOCK_OPEN=<conversation id>: the main window opens at that chat (for screenshots and checks).
+	if cid := os.Getenv("GOOBMESSAGES_MOCK_OPEN"); cid != "" {
+		go func() { time.Sleep(2 * time.Second); emit("open-conversation", cid) }()
+	}
 	if m.hooks.Key != nil {
 		m.hooks.Key(mockKey(), false)
 	}
@@ -422,7 +427,14 @@ func (m *Mock) make(c *mconv) {
 		last.Text, last.FromMe, last.ParticipantID, last.SenderName, last.State = c.lastText, false, c.people[0].id, c.people[0].name, ""
 		last.Media, last.Reactions, last.Tombstone, last.ReplyToID = nil, nil, false, ""
 		msgs[n-2].FromMe, msgs[n-2].ParticipantID, msgs[n-2].State, msgs[n-2].Text, msgs[n-2].Media = true, "me", model.StateRead, "Hi!", nil
-		msgs[n-2].Reactions = []model.Reaction{{Emoji: "❤️", Count: 1}}
+		// a heart and a custom reaction (a photomoji: an id and a picture URI instead of an emoji), converted the way
+		// the phone's reactions are
+		const photomoji = "00000000-0000-4000-8000-00000000c0de"
+		msgs[n-2].Reactions = model.ConvertReactions([]*gmproto.ReactionEntry{
+			{Data: gmproto.MakeReactionData("❤️"), ParticipantIDs: []string{c.people[0].id}},
+			{Data: &gmproto.ReactionData{Unicode: photomoji, Type: gmproto.EmojiType_CUSTOM, CustomEmoji: &gmproto.CustomEmojiData{Uuid: photomoji}},
+				ParticipantIDs: []string{c.people[0].id}},
+		}, "me")
 	}
 	// receipts: only the newest message of mine shows one, and the ones before it are "read"
 	if k := lastMine(msgs); k >= 0 && msgs[k].State != model.StateFailed {

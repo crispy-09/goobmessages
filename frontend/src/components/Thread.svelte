@@ -42,6 +42,7 @@
   import { ui, loadOlder, retryLoad, select, toast } from '../lib/state.svelte.js'
   import { api, on } from '../lib/api.js'
   import { layout, estimateHeight } from '../lib/thread.js'
+  import { chips } from '../lib/reactions.js'
   import { previewAllowed } from '../lib/previews.svelte.js'
   import { formatShortcut } from '@goobkit/ui'
 
@@ -417,7 +418,7 @@
       <dt>Status</dt><dd>{infoMsg.fromMe ? ({ sending: 'Sending', sent: 'Sent', delivered: 'Delivered', read: 'Read', failed: 'Not sent' }[infoMsg.state] ?? infoMsg.state) : 'Received'}</dd>
       <dt>Sent as</dt><dd>{conv?.isRcs ? 'RCS' : 'SMS/MMS'}</dd>
       {#if infoMsg.media?.length}<dt>Attachments</dt><dd>{infoMsg.media.map((m) => `${m.name || m.mime} (${fileSize(m.size)})`).join(', ')}</dd>{/if}
-      {#if infoMsg.reactions?.length}<dt>Reactions</dt><dd>{infoMsg.reactions.map((r) => `${r.emoji} ${r.count}`).join('  ')}</dd>{/if}
+      {#if infoMsg.reactions?.length}<dt>Reactions</dt><dd>{chips(infoMsg.reactions).map((r) => `${r.custom ? 'Custom' : r.emoji} ${r.count}`).join('  ')}</dd>{/if}
     </dl>
   {/if}
   {#snippet actions()}<Button variant="primary" onclick={() => (infoMsg = null)}>Done</Button>{/snippet}

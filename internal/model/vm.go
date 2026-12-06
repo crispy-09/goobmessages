@@ -94,10 +94,13 @@ func MediaMime(mc *gmproto.MediaContent) string {
 	return ""
 }
 
+// Reaction is one chip under a message: an emoji and how many reacted with it, or (Custom) all the custom
+// reactions (stickers, photomoji) together, which carry no emoji (see reactions.go).
 type Reaction struct {
-	Emoji string `json:"emoji"`
-	Count int    `json:"count"`
-	ByMe  bool   `json:"byMe"`
+	Emoji  string `json:"emoji"`
+	Count  int    `json:"count"`
+	ByMe   bool   `json:"byMe"`
+	Custom bool   `json:"custom"`
 }
 
 type Message struct {
@@ -138,8 +141,8 @@ type Conversation struct {
 	HasGroupAvatar bool     `json:"hasGroupAvatar"`
 	IsRCS          bool     `json:"isRcs"`
 	// CallNumber is the other side's number in a one-to-one chat (for the GoobLink call button), else empty.
-	CallNumber string `json:"callNumber"`
-	Participants   []string `json:"participants"` // display names of others, for group headers
+	CallNumber   string   `json:"callNumber"`
+	Participants []string `json:"participants"` // display names of others, for group headers
 	// ContactIDs are the participant ids that are saved contacts on the phone (link previews default to these).
 	ContactIDs []string `json:"contactIds"`
 	// Numbers of the other participants (used when deleting a 1:1 chat, like the bridge).
@@ -219,20 +222,7 @@ func ConvertMessage(m *gmproto.Message, myID string) Message {
 			vm.State = StateSent
 		}
 	}
-	for _, r := range m.GetReactions() {
-		e := r.GetData().GetUnicode()
-		ids := r.GetParticipantIDs()
-		if e == "" || len(ids) == 0 {
-			continue
-		}
-		byMe := false
-		for _, id := range ids {
-			if myID != "" && id == myID {
-				byMe = true
-			}
-		}
-		vm.Reactions = append(vm.Reactions, Reaction{Emoji: e, Count: len(ids), ByMe: byMe})
-	}
+	vm.Reactions = ConvertReactions(m.GetReactions(), myID)
 	if rm := m.GetReplyMessage(); rm != nil {
 		vm.ReplyToID = rm.GetMessageID()
 	}

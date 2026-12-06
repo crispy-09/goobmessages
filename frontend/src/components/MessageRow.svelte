@@ -11,6 +11,7 @@
   import Ellipsis from '@lucide/svelte/icons/ellipsis'
   import CornerUpLeft from '@lucide/svelte/icons/corner-up-left'
   import CircleAlert from '@lucide/svelte/icons/circle-alert'
+  import Sticker from '@lucide/svelte/icons/sticker'
   import Avatar from './Avatar.svelte'
   import Media from './Media.svelte'
   import LinkCard from './LinkCard.svelte'
@@ -19,8 +20,10 @@
   import { previews } from '../lib/previews.svelte.js'
   import { separatorTime, fullTime } from '../lib/format.js'
   import { settings } from '../lib/settings.svelte.js'
+  import { chips, chipCount } from '../lib/reactions.js'
 
-  let { row, conv, onmenu, onreactpicker, onreply, onview, onreact, onjump, onretry, previewOK = false, highlight = false } = $props()
+  // compact: the menu bar panel's chat, which shows messages and reactions but offers no actions on them.
+  let { row, conv, onmenu, onreactpicker, onreply, onview, onreact, onjump, onretry, previewOK = false, highlight = false, compact = false } = $props()
 
   const m = $derived(row.m)
   const segments = $derived(linkify(m.text))
@@ -33,6 +36,7 @@
   const photoKey = $derived(idx >= 0 ? conv?.avatarIds?.[idx] : '')
   const hasBubble = $derived(!bigEmoji && !!m.text && !cardOnly)
   const showPhotoCol = $derived(conv?.isGroup && !m.fromMe && settings.showGroupPhotos)
+  const reactions = $derived(chips(m.reactions))
 
   const click = (e, href) => { e.preventDefault(); api.openLink(href) }
   const replySummary = (r) => (!r ? 'Original message' : r.text ? r.text : r.media?.length ? 'Attachment' : 'Message')
@@ -60,7 +64,7 @@
         </button>
       {/if}
 
-      <div class="stack" class:has-reactions={m.reactions?.length} oncontextmenu={(e) => { e.preventDefault(); onmenu(e, m) }} role="group">
+      <div class="stack" class:has-reactions={reactions.length} oncontextmenu={(e) => { e.preventDefault(); if (!compact) onmenu(e, m) }} role="group">
         {#each m.media ?? [] as md, i (md.id || i)}
           <Media media={md} fromMe={m.fromMe} local={m.local} {onview} />
         {/each}
@@ -76,17 +80,26 @@
         {/if}
         {#if link}<LinkCard href={link.href} />{/if}
 
-        {#if m.reactions?.length}
+        {#if reactions.length}
           <div class="reactions">
-            {#each m.reactions as r (r.emoji)}
-              <button class="chip" class:mine={r.byMe} onclick={() => onreact(r.emoji, r.byMe)} aria-label={`${r.emoji} ${r.count}${r.byMe ? ', yours: remove' : ''}`}>
-                {r.emoji}{#if r.count > 1}<small>{r.count}</small>{/if}
-              </button>
+            {#each reactions as r (r.key)}
+              {#if r.custom}
+                <!-- a sticker or photomoji: its picture can't be fetched, so a neutral mark stands for it -->
+                <span class="chip" class:mine={r.byMe} use:tooltip={r.count > 1 ? `${r.count} custom reactions` : 'Custom reaction'} role="img" aria-label={`Custom reaction ${r.count}`}>
+                  <span class="glyph"><Sticker size={13} strokeWidth={2} aria-hidden="true" /></span>{#if chipCount(r.count)}<small>{chipCount(r.count)}</small>{/if}
+                </span>
+              {:else if compact}
+                <span class="chip" class:mine={r.byMe} role="img" aria-label={`${r.emoji} ${r.count}`}><span class="glyph">{r.emoji}</span>{#if chipCount(r.count)}<small>{chipCount(r.count)}</small>{/if}</span>
+              {:else}
+                <button class="chip" class:mine={r.byMe} onclick={() => onreact(r.emoji, r.byMe)} aria-label={`${r.emoji} ${r.count}${r.byMe ? ', yours: remove' : ''}`}>
+                  <span class="glyph">{r.emoji}</span>{#if chipCount(r.count)}<small>{chipCount(r.count)}</small>{/if}
+                </button>
+              {/if}
             {/each}
           </div>
         {/if}
 
-        {#if !m.local}
+        {#if !m.local && !compact}
           <div class="hover" aria-label="Message actions">
             <IconButton icon={Smile} label="React" size="sm" onclick={(e) => onreactpicker(e, m)} />
             <IconButton icon={Reply} label="Reply" size="sm" onclick={() => onreply(m)} />
@@ -155,12 +168,16 @@
 
   .reactions { position: absolute; top: -14px; right: -8px; display: flex; gap: 2px; z-index: 1; }
   .me .reactions { right: auto; left: -8px; }
+  /* chips have one fixed height and a capped width: whatever a reaction carries can't make one bigger */
   .chip {
-    display: inline-flex; align-items: center; gap: 2px; border: 2px solid var(--bg); background: var(--raised); box-shadow: var(--shadow-sm); color: var(--text);
-    border-radius: var(--radius-full); padding: 0 6px; font-size: var(--text-md); line-height: 1.5; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 2px; flex: none; box-sizing: border-box; height: 24px; max-width: 64px; overflow: hidden;
+    border: 2px solid var(--bg); background: var(--raised); box-shadow: var(--shadow-sm); color: var(--text);
+    border-radius: var(--radius-full); padding: 0 6px; font: inherit; font-size: var(--text-md); line-height: 1; white-space: nowrap;
   }
+  button.chip { cursor: pointer; }
+  .glyph { display: inline-flex; align-items: center; justify-content: center; min-width: 0; max-width: 40px; overflow: hidden; color: var(--text-2); }
   .chip.mine { background: color-mix(in srgb, var(--accent) 26%, var(--bg)); color: var(--text); }
-  .chip small { font-size: var(--text-xs); }
+  .chip small { font-size: var(--text-xs); color: var(--text-2); flex: none; }
 
   .status { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-xs); color: var(--text-2); margin: 2px var(--space-4) 0; }
   .status.err { color: var(--danger-text); font-weight: var(--weight-medium); }
