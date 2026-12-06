@@ -34,6 +34,14 @@ export const api = {
   getPrefs: () => Messages.GetPrefs(),
   setPrefs: (p) => Messages.SetPrefs(p),
   version: () => Messages.Version(),
+  scheduleText: (id, text, replyTo, at) => Messages.ScheduleText(id, text, replyTo || '', at),
+  scheduled: (id) => Messages.Scheduled(id || ''),
+  editScheduled: (id, text, at) => Messages.EditScheduled(id, text, at),
+  cancelScheduled: (id) => Messages.CancelScheduled(id),
+  sendScheduledNow: (id) => Messages.SendScheduledNow(id),
+  blockConversation: (id, report) => Messages.BlockConversation(id, !!report),
+  phoneCall: (number) => Messages.PhoneCall(number),
+  phoneCamera: (id) => Messages.PhoneCamera(id),
 }
 
 // Subscribes to a backend event; the callback gets the payload. Returns the unsubscribe function.

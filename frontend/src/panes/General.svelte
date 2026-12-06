@@ -37,9 +37,23 @@
     <SettingsRow title="Open at login"><Switch bind:checked={atLogin} onchange={setAtLogin} /></SettingsRow>
   </SettingsGroup>
 
+  <SettingsGroup title="GoobLink" footer="With the GoobLink app running and linked to your phone: a call button in one-to-one chats, and the phone's camera in the attach menu. GoobLink must offer the --dial and --photo commands (see docs/feedback.md).">
+    <SettingsRow title="Use GoobLink"><Switch checked={settings.gooblink} onchange={(on) => setSetting('gooblink', on)} /></SettingsRow>
+    {#if settings.gooblink}
+      <SettingsRow title="GoobLink command" description="Leave empty to find GoobLink on the PATH.">
+        <input class="path" value={settings.gooblinkPath} placeholder="GoobLink" aria-label="GoobLink command" onchange={(e) => setSetting('gooblinkPath', e.currentTarget.value.trim())} />
+      </SettingsRow>
+    {/if}
+  </SettingsGroup>
+
   {#if onshortcuts}
     <SettingsGroup title="Keyboard">
       <SettingsRow title="Keyboard shortcuts"><Button size="sm" icon={Keyboard} onclick={onshortcuts}>Show</Button></SettingsRow>
     </SettingsGroup>
   {/if}
 </SettingsPane>
+
+<style>
+  .path { font: inherit; font-size: var(--text-md); color: var(--text); background: var(--field); border: 1px solid var(--field-border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-4); width: 220px; outline: none; }
+  .path:focus { border-color: var(--accent-text); box-shadow: none; }
+</style>

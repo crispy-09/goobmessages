@@ -16,6 +16,15 @@ export const defaults = {
   bigEmoji: true, // messages of only emoji drawn large
   spellcheck: true, // underline misspelled words in the box you type in
   compactList: false, // one line per conversation instead of two
+  sendLater: true, // hold or right-click Send to schedule a message
+  jumpToDate: true, // "Jump to date" in the conversation menu
+  mediaGallery: true, // "Photos and files" in the conversation menu
+  messageInfo: true, // "Info" in the message menu
+  blocking: true, // "Block" in the conversation menu
+  convertHeic: true, // HEIC pictures go as JPEG (macOS)
+  sleepSummary: true, // one summary notification for what arrived while the Mac was away
+  gooblink: false, // call and phone-camera buttons through the GoobLink app
+  gooblinkPath: '', // where the GoobLink command is ('' = look on the PATH)
 }
 
 export const settings = $state({ ...defaults })

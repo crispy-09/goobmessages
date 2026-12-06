@@ -11,9 +11,10 @@
   import Trash2 from '@lucide/svelte/icons/trash-2'
   import Plus from '@lucide/svelte/icons/plus'
   import Minus from '@lucide/svelte/icons/minus'
+  import Info from '@lucide/svelte/icons/info'
 
   // msg: the message; anchor: {x, y}; actions: show the list under the reactions
-  let { open = $bindable(false), msg = null, anchor = null, actions = true, onreact, onreply, oncopy, onsave, ondelete } = $props()
+  let { open = $bindable(false), msg = null, anchor = null, actions = true, onreact, onreply, oncopy, onsave, ondelete, oninfo = null } = $props()
 
   const QUICK = ['❤️', '👍', '👎', '😂', '😮', '😢']
   const MORE = ['😍', '🤔', '😡', '🔥', '🎉', '🙏', '👏', '💯', '👀', '🥺', '😭', '🤣', '😊', '😎', '🤯', '🥳', '💀', '🤝', '✅', '❌', '💔', '😬', '🙌', '😴']
@@ -80,6 +81,7 @@
       {#each files as f}
         <button class="item" role="menuitem" onclick={pick(() => onsave(f))}><Download size={14} strokeWidth={2} aria-hidden="true" />Save {f.mime?.startsWith('image/') ? 'picture' : 'attachment'}…</button>
       {/each}
+      {#if oninfo}<button class="item" role="menuitem" onclick={pick(oninfo)}><Info size={14} strokeWidth={2} aria-hidden="true" />Info</button>{/if}
       <button class="item danger" role="menuitem" onclick={pick(ondelete)}><Trash2 size={14} strokeWidth={2} aria-hidden="true" />Delete</button>
     {/if}
   </div>

@@ -27,6 +27,15 @@
   import MessageMenu from './MessageMenu.svelte'
   import MediaView from './MediaView.svelte'
   import Composer from './Composer.svelte'
+  import ScheduledList from './ScheduledList.svelte'
+  import { settings } from '../lib/settings.svelte.js'
+  import Calendar from '@lucide/svelte/icons/calendar-days'
+  import Images from '@lucide/svelte/icons/images'
+  import Phone from '@lucide/svelte/icons/phone'
+  import Ban from '@lucide/svelte/icons/ban'
+  import Media from './Media.svelte'
+  import { fullTime, fileSize } from '../lib/format.js'
+  import { fromField } from '../lib/when.js'
   import Empty from './Empty.svelte'
   import Skeleton from './Skeleton.svelte'
   import { ui, loadOlder, retryLoad, select, toast } from '../lib/state.svelte.js'
@@ -182,6 +191,52 @@
     try { await navigator.clipboard.writeText(m.text); kitToast('Copied') } catch { kitToast("Couldn't copy", { tone: 'error' }) }
   }
 
+  // ---- Send Later: what waits in this conversation
+  let scheduled = $state([])
+  async function loadScheduled() {
+    const id = ui.selectedId
+    scheduled = id && settings.sendLater ? await api.scheduled(id).catch(() => []) : []
+  }
+  $effect(() => { ui.selectedId; settings.sendLater; loadScheduled() })
+  onMount(() => on('scheduled:changed', loadScheduled))
+
+  // ---- jump to date, photos and files, message info, block
+  let dateOpen = $state(false)
+  let dateValue = $state('')
+  let jumping = $state(false)
+  async function jumpToDate() {
+    const t = fromField(dateValue + 'T00:00')
+    if (Number.isNaN(t)) return
+    jumping = true
+    try {
+      // load history until the oldest loaded message is older than the day, or there is no more
+      for (let i = 0; i < 200; i++) {
+        const ms = ui.messages[ui.selectedId] ?? []
+        if (ms.length && ms[0].timestamp <= t) break
+        if (ui.hasMore[ui.selectedId] === false) break
+        await loadOlder(ui.selectedId)
+      }
+      const ms = ui.messages[ui.selectedId] ?? []
+      const hit = ms.find((m) => m.timestamp >= t)
+      dateOpen = false
+      if (hit) { await tick(); list?.scrollToKey(hit.id); highlightId = hit.id; setTimeout(() => (highlightId = ''), 1800) }
+      else kitToast('Nothing on or after that day')
+    } catch (e) { toast(e) } finally { jumping = false }
+  }
+  let galleryOpen = $state(false)
+  const galleryItems = $derived(messages.filter((m) => !m.tombstone).flatMap((m) => (m.media ?? []).filter((x) => x.id && /^(image|video)\//.test(x.mime)).map((x) => ({ ...x, fromMe: m.fromMe, mid: m.id }))).reverse())
+  const fileItems = $derived(messages.flatMap((m) => (m.media ?? []).filter((x) => x.id && !/^(image|video)\//.test(x.mime))).reverse())
+  let infoMsg = $state(null)
+  let blockOpen = $state(false)
+  let blockReport = $state(false)
+  async function block() {
+    const id = conv.id, report = blockReport
+    blockOpen = false
+    try { await api.blockConversation(id, report); select('') } catch (e) { toast(e) }
+  }
+  const callOK = $derived(settings.gooblink && !!conv?.callNumber)
+  const phoneCall = () => api.phoneCall(conv.callNumber).then(() => kitToast('Calling from your phone')).catch(toast)
+
   // ---- header menu
   let moreOpen = $state(false)
   let moreAnchor = $state(null)
@@ -194,7 +249,10 @@
       { label: muted ? 'Show alerts' : 'Hide alerts', icon: BellOff, onSelect: () => toggleMute() },
       { label: c.archived ? 'Move to inbox' : 'Archive', icon: c.archived ? ArchiveRestore : Archive, onSelect: () => api.setArchived(c.id, !c.archived).catch(toast) },
       ...(c.isGroup ? [{ label: 'Participants', icon: Users, onSelect: () => (details = true) }] : []),
+      ...(settings.jumpToDate ? [{ label: 'Jump to date…', icon: Calendar, onSelect: () => (dateOpen = true) }] : []),
+      ...(settings.mediaGallery ? [{ label: 'Photos and files', icon: Images, onSelect: () => (galleryOpen = true) }] : []),
       { separator: true },
+      ...(settings.blocking && !c.readOnly ? [{ label: 'Block…', icon: Ban, danger: true, onSelect: () => (blockOpen = true) }] : []),
       { label: 'Delete conversation…', icon: Trash2, danger: true, onSelect: () => (confirmConv = true) },
     ]
   })
@@ -253,6 +311,7 @@
         <IconButton icon={X} label="Close find" size="sm" onclick={() => { closeFind(); composer?.focus() }} />
       </div>
     {:else}
+      {#if callOK}<IconButton icon={Phone} label="Call {conv.name} from your phone" onclick={phoneCall} />{/if}
       <IconButton icon={Search} label="Find in conversation" onclick={openFind} />
       <IconButton icon={Ellipsis} label="More" onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); moreAnchor = r; moreOpen = true }} />
     {/if}
@@ -300,11 +359,12 @@
     <div class="drop" aria-hidden="true">Drop files to send them</div>
   </div>
 
+  {#if settings.sendLater}<ScheduledList items={scheduled} />{/if}
   <Composer bind:this={composer} {conv} bind:replyTo replyMessage={replyTo ? byId.get(replyTo) : null} />
 {/if}
 
 <MessageMenu bind:open={menu.open} msg={menu.msg} anchor={menu.anchor} actions={menu.actions}
-  onreact={(e, r) => react(menu.msg)(e, r)} onreply={() => (replyTo = menu.msg.id)} oncopy={() => copy(menu.msg)} onsave={save} ondelete={() => (confirmDelete = menu.msg)} />
+  onreact={(e, r) => react(menu.msg)(e, r)} onreply={() => (replyTo = menu.msg.id)} oncopy={() => copy(menu.msg)} oninfo={settings.messageInfo ? () => (infoMsg = menu.msg) : null} onsave={save} ondelete={() => (confirmDelete = menu.msg)} />
 <Menu bind:open={moreOpen} anchor={moreAnchor} items={moreItems} label="Conversation" align="end" />
 {#if viewing}<MediaView item={viewing} onclose={() => (viewing = null)} onsave={() => save(viewing.media)} />{/if}
 
@@ -315,6 +375,46 @@
 <Dialog bind:open={confirmConv} title="Delete this conversation?">
   <p class="warn">This deletes “{conv?.name}” from your phone too. It can't be undone.</p>
   {#snippet actions()}<Button onclick={() => (confirmConv = false)}>Cancel</Button><Button variant="danger" onclick={delConv}>Delete</Button>{/snippet}
+</Dialog>
+<Dialog bind:open={dateOpen} title="Jump to date" width={360}>
+  <input class="date" type="date" bind:value={dateValue} max={new Date().toISOString().slice(0, 10)} aria-label="Date" onkeydown={(e) => e.key === 'Enter' && dateValue && jumpToDate()} />
+  {#snippet actions()}<Button onclick={() => (dateOpen = false)}>Cancel</Button><Button variant="primary" disabled={!dateValue || jumping} onclick={jumpToDate}>{jumping ? 'Looking…' : 'Jump'}</Button>{/snippet}
+</Dialog>
+<Dialog bind:open={galleryOpen} title="Photos and files" width={640}>
+  {#if !galleryItems.length && !fileItems.length}
+    <p class="warn">Nothing yet in the messages that are loaded.{#if ui.hasMore[ui.selectedId] !== false} Older ones load as you scroll up in the conversation.{/if}</p>
+  {:else}
+    <div class="gallery">
+      {#each galleryItems as g (g.id)}
+        <button class="g" onclick={() => { galleryOpen = false; viewing = { media: g, mime: g.mime, name: g.name } }} aria-label={g.name || 'Open picture'}>
+          <Media media={g} fromMe={g.fromMe} onview={() => {}} />
+        </button>
+      {/each}
+    </div>
+    {#if fileItems.length}
+      <h4>Files</h4>
+      <ul class="files">{#each fileItems as f (f.id)}<li><span class="fname">{f.name || 'File'}</span><Button size="sm" onclick={() => save(f)}>Save</Button></li>{/each}</ul>
+    {/if}
+  {/if}
+  {#snippet actions()}<Button variant="primary" onclick={() => (galleryOpen = false)}>Done</Button>{/snippet}
+</Dialog>
+<Dialog open={!!infoMsg} title="Message info" width={380} onclose={() => (infoMsg = null)}>
+  {#if infoMsg}
+    <dl class="info">
+      <dt>From</dt><dd>{infoMsg.fromMe ? 'You' : infoMsg.senderName || conv?.name}</dd>
+      <dt>Time</dt><dd>{fullTime(infoMsg.timestamp)}</dd>
+      <dt>Status</dt><dd>{infoMsg.fromMe ? ({ sending: 'Sending', sent: 'Sent', delivered: 'Delivered', read: 'Read', failed: 'Not sent' }[infoMsg.state] ?? infoMsg.state) : 'Received'}</dd>
+      <dt>Sent as</dt><dd>{conv?.isRcs ? 'RCS' : 'SMS/MMS'}</dd>
+      {#if infoMsg.media?.length}<dt>Attachments</dt><dd>{infoMsg.media.map((m) => `${m.name || m.mime} (${fileSize(m.size)})`).join(', ')}</dd>{/if}
+      {#if infoMsg.reactions?.length}<dt>Reactions</dt><dd>{infoMsg.reactions.map((r) => `${r.emoji} ${r.count}`).join('  ')}</dd>{/if}
+    </dl>
+  {/if}
+  {#snippet actions()}<Button variant="primary" onclick={() => (infoMsg = null)}>Done</Button>{/snippet}
+</Dialog>
+<Dialog bind:open={blockOpen} title="Block {conv?.name}?">
+  <p class="warn">The phone moves this conversation to Spam &amp; blocked and stops its messages. You can unblock it there.</p>
+  <label class="check"><input type="checkbox" bind:checked={blockReport} /> Also report it as spam</label>
+  {#snippet actions()}<Button onclick={() => (blockOpen = false)}>Cancel</Button><Button variant="danger" onclick={block}>Block</Button>{/snippet}
 </Dialog>
 <Dialog bind:open={details} title={conv?.name || 'Participants'}>
   <ul class="people">
@@ -356,5 +456,18 @@
   .body:global(.file-drop-target-active) .drop { display: grid; }
   .warn { margin: 0; color: var(--text-2); line-height: var(--leading); }
   .people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); max-height: 50vh; overflow: auto; }
+  .date { font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--field-border); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); outline: none; width: 100%; box-sizing: border-box; }
+  .date:focus { border-color: var(--accent-text); }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-3); max-height: 55vh; overflow: auto; }
+  .g { border: none; padding: 0; background: none; border-radius: var(--radius-md); overflow: hidden; aspect-ratio: 1; cursor: pointer; }
+  .g :global(img), .g :global(video), .g :global(.ph) { height: 100%; width: 100%; object-fit: cover; aspect-ratio: 1 !important; }
+  h4 { margin: var(--space-5) 0 var(--space-3); font-size: var(--text-sm); color: var(--text-2); }
+  .files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+  .files li { display: flex; align-items: center; gap: var(--space-4); }
+  .fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .info { display: grid; grid-template-columns: 90px 1fr; gap: var(--space-3) var(--space-4); margin: 0; }
+  .info dt { color: var(--text-2); font-size: var(--text-sm); }
+  .info dd { margin: 0; overflow-wrap: anywhere; }
+  .check { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-5); }
   .people li { display: flex; align-items: center; gap: var(--space-4); }
 </style>

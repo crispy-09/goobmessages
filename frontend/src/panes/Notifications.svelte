@@ -12,9 +12,10 @@
 <SettingsPane title="Notifications">
   <SettingsGroup
     title="New messages"
-    footer={`One notification per conversation, replaced by newer ones. After the computer wakes, a single summary stands in for the backlog. ${mac ? 'The system asks for permission the first time; change it in System Settings > Notifications.' : ''}${muted ? ` Alerts are hidden for ${muted} conversation${muted === 1 ? '' : 's'}: right-click one in the list to show them again.` : ''}`}
+    footer={`One notification per conversation, replaced by newer ones. ${mac ? 'The system asks for permission the first time; change it in System Settings > Notifications.' : ''}${muted ? ` Alerts are hidden for ${muted} conversation${muted === 1 ? '' : 's'}: right-click one in the list to show them again.` : ''}`}
   >
     <SettingsRow title="Show notifications"><Switch checked={ui.prefs.notifications} onchange={(on) => set('notifications', on)} /></SettingsRow>
+    <SettingsRow title="Summary after waking" description="One notification for what arrived while the computer slept or was offline."><Switch checked={settings.sleepSummary} disabled={!ui.prefs.notifications} onchange={(on) => setSetting('sleepSummary', on)} /></SettingsRow>
     <SettingsRow title="Show the message text" description="Off: only who wrote."><Switch checked={ui.prefs.previews} disabled={!ui.prefs.notifications} onchange={(on) => set('previews', on)} /></SettingsRow>
   </SettingsGroup>
   <SettingsGroup title="Unread count" footer="The number of conversations with something unread.">

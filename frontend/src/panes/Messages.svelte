@@ -29,6 +29,15 @@
     <SettingsRow title="Large emoji"><Switch checked={settings.bigEmoji} onchange={(on) => setSetting('bigEmoji', on)} /></SettingsRow>
   </SettingsGroup>
 
+  <SettingsGroup title="Tools" footer="Send Later waits on this computer: the message goes only while GoobMessages is open and connected, and one that came due while it wasn't asks before it is sent. HEIC pictures are converted on macOS.">
+    <SettingsRow title="Send Later" description="Hold or right-click the Send button."><Switch checked={settings.sendLater} onchange={(on) => setSetting('sendLater', on)} /></SettingsRow>
+    <SettingsRow title="Jump to date"><Switch checked={settings.jumpToDate} onchange={(on) => setSetting('jumpToDate', on)} /></SettingsRow>
+    <SettingsRow title="Photos and files"><Switch checked={settings.mediaGallery} onchange={(on) => setSetting('mediaGallery', on)} /></SettingsRow>
+    <SettingsRow title="Message info"><Switch checked={settings.messageInfo} onchange={(on) => setSetting('messageInfo', on)} /></SettingsRow>
+    <SettingsRow title="Block and report spam"><Switch checked={settings.blocking} onchange={(on) => setSetting('blocking', on)} /></SettingsRow>
+    <SettingsRow title="Send HEIC pictures as JPEG"><Switch checked={settings.convertHeic} onchange={(on) => setSetting('convertHeic', on)} /></SettingsRow>
+  </SettingsGroup>
+
   <SettingsGroup title="Conversation list">
     <SettingsRow title="Compact rows" description="One line of the last message instead of two."><Switch checked={settings.compactList} onchange={(on) => setSetting('compactList', on)} /></SettingsRow>
   </SettingsGroup>

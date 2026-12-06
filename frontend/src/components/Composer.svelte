@@ -5,7 +5,12 @@
 -->
 <script>
   import { tick } from 'svelte'
-  import { IconButton, Notice } from '@goobkit/ui'
+  import { IconButton, Notice, Menu } from '@goobkit/ui'
+  import Clock from '@lucide/svelte/icons/clock'
+  import Camera from '@lucide/svelte/icons/camera'
+  import FileUp from '@lucide/svelte/icons/file-up'
+  import ScheduleDialog from './ScheduleDialog.svelte'
+  import { quickTimes, whenText } from '../lib/when.js'
   import Paperclip from '@lucide/svelte/icons/paperclip'
   import ArrowUp from '@lucide/svelte/icons/arrow-up'
   import X from '@lucide/svelte/icons/x'
@@ -89,8 +94,61 @@
     }
   }
 
-  async function pick() {
+  async function pickFiles() {
     try { await api.pickAndSendFiles(conv.id) } catch (e) { toast(e) }
+  }
+  // With the GoobLink switch on, the paperclip offers the phone's camera as well as files.
+  let attachOpen = $state(false)
+  let attachAnchor = $state(null)
+  const attachItems = [
+    { label: 'Choose files…', icon: FileUp, onSelect: pickFiles },
+    { label: "Picture from the phone's camera", icon: Camera, onSelect: () => api.phoneCamera(conv.id).catch(toast) },
+  ]
+  function pick(e) {
+    if (!settings.gooblink) return pickFiles()
+    const r = e?.currentTarget?.getBoundingClientRect?.()
+    attachAnchor = r ?? null
+    attachOpen = true
+  }
+
+  // Send Later: hold Send down, or right-click it (no button of its own).
+  let laterOpen = $state(false)
+  let laterAnchor = $state(null)
+  let pickTime = $state(false)
+  let holdTimer = 0
+  let held = false
+  const canLater = $derived(settings.sendLater && !!text.trim() && !!conv)
+  const laterItems = $derived([
+    ...quickTimes().map((q) => ({ label: `${q.label}, ${whenText(q.at)}`, icon: Clock, onSelect: () => schedule(q.at) })),
+    { label: 'Pick a time…', icon: Clock, onSelect: () => (pickTime = true) },
+  ])
+  function openLater(el) {
+    laterAnchor = el.getBoundingClientRect()
+    laterOpen = true
+  }
+  function holdStart(e) {
+    held = false
+    if (!canLater || e.button !== 0) return
+    const el = e.currentTarget
+    holdTimer = setTimeout(() => { held = true; openLater(el) }, 500)
+  }
+  const holdEnd = () => clearTimeout(holdTimer)
+  function sendClick() { if (held) { held = false; return } send() }
+  function laterMenu(e) {
+    e.preventDefault()
+    if (canLater) openLater(e.currentTarget)
+  }
+  async function schedule(at, body = text) {
+    const reply = replyTo
+    try {
+      await api.scheduleText(conv.id, body, reply || '', at)
+      text = ''
+      replyTo = null
+      drafts[conv.id] = ''
+      await tick()
+      resize()
+      toast(`Scheduled for ${whenText(at)}`)
+    } catch (e) { toast(e) }
   }
 </script>
 
@@ -120,12 +178,19 @@
           spellcheck={settings.spellcheck}
         ></textarea>
       </div>
-      <IconButton icon={ArrowUp} label="Send" variant="round-accent" disabled={!text.trim()} onclick={send} />
+      <span class="send" role="presentation" onpointerdown={holdStart} onpointerup={holdEnd} onpointerleave={holdEnd} oncontextmenu={laterMenu}>
+        <IconButton icon={ArrowUp} label={canLater ? 'Send (hold or right-click for Send Later)' : 'Send'} variant="round-accent" disabled={!text.trim()} onclick={sendClick} />
+      </span>
     </div>
   </div>
 {/if}
 
+<Menu bind:open={laterOpen} anchor={laterAnchor} items={laterItems} label="Send later" align="end" />
+<Menu bind:open={attachOpen} anchor={attachAnchor} items={attachItems} label="Attach" />
+<ScheduleDialog bind:open={pickTime} text={text} onsubmit={(body, at) => schedule(at, body)} />
+
 <style>
+  .send { display: inline-flex; }
   .composer { flex: none; padding: var(--space-4) var(--space-6) var(--space-5); }
   .readonly { flex: none; padding: var(--space-4) var(--space-6) var(--space-5); }
   .reply {
