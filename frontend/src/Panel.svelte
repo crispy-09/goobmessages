@@ -1,0 +1,83 @@
+<!--
+  The macOS menu bar panel: the same web UI in a small NSPanel under the menu bar icon, kept loaded so it opens at once.
+  It lists the conversations with something unread first, then the most recent; typing goes straight to its search
+  field; ↑/↓ move, Enter opens the conversation in the main window; Escape closes an open menu first, then the panel.
+-->
+<script>
+  import { onMount } from 'svelte'
+  import { SearchField, ListRow, IconButton, onEscape, listNav } from '@goobkit/ui'
+  import { Events, Window } from '@wailsio/runtime'
+  import AppWindowIcon from '@lucide/svelte/icons/app-window'
+  import SquarePen from '@lucide/svelte/icons/square-pen'
+  import Power from '@lucide/svelte/icons/power'
+  import Avatar from './components/Avatar.svelte'
+  import { ui, init } from './lib/state.svelte.js'
+  import { listTime } from './lib/format.js'
+
+  let search = $state(null)
+  let query = $state('')
+  let chosen = $state(0)
+
+  onMount(() => { init() })
+
+  const shown = $derived.by(() => {
+    const q = query.trim().toLowerCase()
+    const all = ui.conversations.filter((c) => !c.archived)
+    const hit = q ? all.filter((c) => c.name?.toLowerCase().includes(q) || c.preview?.toLowerCase().includes(q)) : all
+    // unread first (in the order of the list), then the rest; at most 40 are drawn
+    return [...hit.filter((c) => c.unread), ...hit.filter((c) => !c.unread)].slice(0, 40)
+  })
+  $effect(() => { query; chosen = 0 })
+
+  const open = (arg) => Events.Emit('panel:open-main', arg)
+  const chat = (c) => open('chat:' + c.id)
+
+  // Each time the panel opens: start fresh, with the caret in the search field.
+  onMount(() => Events.On('panel:shown', () => {
+    query = ''
+    chosen = 0
+    document.querySelector('.places')?.scrollTo(0, 0)
+    search?.focus()
+  }))
+  onEscape(() => Window.Hide())
+
+  function fieldKeys(e) {
+    if (e.key === 'ArrowDown' && shown.length) {
+      e.preventDefault()
+      document.querySelector('.places [role="option"]')?.focus()
+    } else if (e.key === 'Enter' && shown[chosen]) {
+      chat(shown[chosen])
+    }
+  }
+  const unread = $derived(ui.conversations.filter((c) => c.unread && !c.archived).length)
+</script>
+
+<div class="panel">
+  <header>
+    <span class="title">Messages{#if unread}<span class="count">{unread} unread</span>{/if}</span>
+    <IconButton icon={SquarePen} label="New message" size="sm" onclick={() => open('new')} />
+    <IconButton icon={AppWindowIcon} label="Open the window" size="sm" onclick={() => open('')} />
+    <IconButton icon={Power} label="Quit" size="sm" onclick={() => Events.Emit('app:quit')} />
+  </header>
+  <div class="search"><SearchField bind:value={query} bind:ref={search} onkeydown={fieldKeys} label="Search conversations" /></div>
+  <div class="places gk-scroll" role="listbox" aria-label="Conversations" use:listNav={{ select: false }}>
+    {#each shown as c, i (c.id)}
+      <ListRow title={c.name || 'Unknown'} subtitle={c.preview} lines={2} meta={listTime(c.timestamp)} unread={c.unread} selected={i === chosen} onclick={() => chat(c)} onfocus={() => (chosen = i)}>
+        {#snippet leading()}<Avatar conv={c} size={34} />{/snippet}
+      </ListRow>
+    {:else}
+      <p class="none">{ui.status.phase === 'ready' ? (query ? 'No matches' : 'No conversations') : 'Open the window to connect your phone.'}</p>
+    {/each}
+  </div>
+</div>
+
+<style>
+  :global(html[data-surface='panel']), :global(html[data-surface='panel'] body) { background: transparent; }
+  .panel { height: 100vh; display: flex; flex-direction: column; background: var(--bg); }
+  header { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-4) var(--space-4) var(--space-3) var(--space-6); }
+  .title { flex: 1; font-weight: var(--weight-semibold); font-size: var(--text-lg); display: flex; align-items: baseline; gap: var(--space-3); }
+  .count { font-size: var(--text-sm); font-weight: var(--weight-regular); color: var(--text-2); }
+  .search { padding: 0 var(--space-5) var(--space-4); }
+  .places { flex: 1; padding: 0 var(--space-4) var(--space-4); display: flex; flex-direction: column; gap: 1px; outline: none; }
+  .none { color: var(--text-2); text-align: center; margin-top: var(--space-8); }
+</style>

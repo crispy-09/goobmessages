@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=GoobMessages
+Comment=SMS and RCS client for Google Messages
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/goobmessages %u
+Terminal=false
+Type=Application
+Icon=goobmessages
+Categories=Utility;
+StartupWMClass=goobmessages
+
+ 

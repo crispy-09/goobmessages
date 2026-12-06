@@ -1,0 +1,105 @@
+package main
+
+import (
+	"context"
+	"net/http"
+
+	"goobmessages/internal/model"
+	"goobmessages/internal/storage"
+)
+
+// Backend is everything the window asks of the messaging side. The real App (app.go: libgm, the phone) and the
+// development Mock (mock.go: made-up conversations, nothing leaves the computer) both implement it, and the window
+// can't tell which one it has. Events go out through emit(): status, conversations, messages, avatar, typing,
+// signin, open-conversation.
+type Backend interface {
+	// Lifecycle, called by the Messages service.
+	Start(ctx context.Context)
+	Stop()
+	MediaHandler() http.Handler
+	SetOnUnread(func(int))
+
+	GetStatus() Status
+	StartPairing()
+	CancelPairing()
+	Logout()
+	UseHere() error
+
+	Conversations() []model.Conversation
+	SetViewing(cid string, focused bool)
+	OpenConversation(cid string) ([]model.Message, error)
+	LoadOlder(cid string) (bool, error)
+	MarkRead(cid string)
+	StartConversation(numbers []string) (string, error)
+	SetTyping(cid string)
+	SetArchived(cid string, archived bool) error
+	DeleteConversation(cid string) error
+	Contacts() ([]Contact, error)
+	HideAlerts(cid string, hide bool)
+	SetPinned(cid string, pinned bool) error
+	GetPrefs() storage.Prefs
+	SetPrefs(p storage.Prefs) error
+
+	SendText(cid, text, replyTo string) error
+	PickAndSendFiles(cid string) error
+	SendFiles(cid string, paths []string) error
+	SendFileData(cid, name, mime, b64 string) error
+	React(cid, msgID, emoji string, remove bool) error
+	DeleteMessage(cid, msgID string) error
+	GetMedia(mediaID, keyB64, mime string) (string, error)
+	SaveMedia(mediaID, keyB64, name string) error
+	Avatar(key string) string
+	LinkPreview(raw string) (*LinkPreview, error)
+	Version() string
+}
+
+// Messages is the Wails service the page calls: every method goes to the chosen Backend.
+type Messages struct{ b Backend }
+
+func (m *Messages) ServiceStartup(ctx context.Context, _ any) error { m.b.Start(ctx); return nil }
+func (m *Messages) ServiceShutdown() error                          { m.b.Stop(); return nil }
+
+func (m *Messages) GetStatus() Status                   { return m.b.GetStatus() }
+func (m *Messages) StartPairing()                       { m.b.StartPairing() }
+func (m *Messages) CancelPairing()                      { m.b.CancelPairing() }
+func (m *Messages) Logout()                             { m.b.Logout() }
+func (m *Messages) UseHere() error                      { return m.b.UseHere() }
+func (m *Messages) Conversations() []model.Conversation { return m.b.Conversations() }
+func (m *Messages) SetViewing(cid string, focused bool) { m.b.SetViewing(cid, focused) }
+func (m *Messages) OpenConversation(cid string) ([]model.Message, error) {
+	return m.b.OpenConversation(cid)
+}
+func (m *Messages) LoadOlder(cid string) (bool, error) { return m.b.LoadOlder(cid) }
+func (m *Messages) MarkRead(cid string)                { m.b.MarkRead(cid) }
+func (m *Messages) StartConversation(numbers []string) (string, error) {
+	return m.b.StartConversation(numbers)
+}
+func (m *Messages) SetTyping(cid string) { m.b.SetTyping(cid) }
+func (m *Messages) SetArchived(cid string, archived bool) error {
+	return m.b.SetArchived(cid, archived)
+}
+func (m *Messages) DeleteConversation(cid string) error        { return m.b.DeleteConversation(cid) }
+func (m *Messages) Contacts() ([]Contact, error)               { return m.b.Contacts() }
+func (m *Messages) HideAlerts(cid string, hide bool)           { m.b.HideAlerts(cid, hide) }
+func (m *Messages) SetPinned(cid string, pinned bool) error    { return m.b.SetPinned(cid, pinned) }
+func (m *Messages) GetPrefs() storage.Prefs                    { return m.b.GetPrefs() }
+func (m *Messages) SetPrefs(p storage.Prefs) error             { return m.b.SetPrefs(p) }
+func (m *Messages) SendText(cid, text, replyTo string) error   { return m.b.SendText(cid, text, replyTo) }
+func (m *Messages) PickAndSendFiles(cid string) error          { return m.b.PickAndSendFiles(cid) }
+func (m *Messages) SendFiles(cid string, paths []string) error { return m.b.SendFiles(cid, paths) }
+func (m *Messages) SendFileData(cid, name, mime, b64 string) error {
+	return m.b.SendFileData(cid, name, mime, b64)
+}
+func (m *Messages) React(cid, msgID, emoji string, remove bool) error {
+	return m.b.React(cid, msgID, emoji, remove)
+}
+func (m *Messages) DeleteMessage(cid, msgID string) error { return m.b.DeleteMessage(cid, msgID) }
+func (m *Messages) GetMedia(mediaID, keyB64, mime string) (string, error) {
+	return m.b.GetMedia(mediaID, keyB64, mime)
+}
+func (m *Messages) SaveMedia(mediaID, keyB64, name string) error {
+	return m.b.SaveMedia(mediaID, keyB64, name)
+}
+func (m *Messages) Avatar(key string) string                     { return m.b.Avatar(key) }
+func (m *Messages) LinkPreview(raw string) (*LinkPreview, error) { return m.b.LinkPreview(raw) }
+func (m *Messages) Version() string                              { return m.b.Version() }
