@@ -24,7 +24,10 @@ export function toast(e) {
 }
 
 let started = false
-export async function init() {
+// The main window calls init(); the menu bar panel calls init({ panel: true }): it mirrors the same data but never
+// tells the backend which chat is being viewed (that marks chats read and holds alerts back) and doesn't open chats
+// for notification clicks (the main window does). The backend ignores viewing state from the panel as well.
+export async function init({ panel = false } = {}) {
   if (started) return
   started = true
   on('status', (s) => (ui.status = s))
@@ -35,16 +38,18 @@ export async function init() {
     if (typing) ui.typing[conversationId] = Date.now() + 8000
     else delete ui.typing[conversationId]
   })
-  on('open-conversation', (id) => select(id))
+  if (!panel) on('open-conversation', (id) => select(id))
   // Typing indicators expire if the "stopped typing" event never arrives.
   setInterval(() => {
     const now = Date.now()
     for (const [id, until] of Object.entries(ui.typing)) if (until <= now) delete ui.typing[id]
   }, 2000)
 
-  window.addEventListener('focus', () => { ui.focused = true; syncViewing() })
-  window.addEventListener('blur', () => { ui.focused = false; syncViewing() })
-  document.addEventListener('visibilitychange', syncViewing)
+  if (!panel) {
+    window.addEventListener('focus', () => { ui.focused = true; syncViewing() })
+    window.addEventListener('blur', () => { ui.focused = false; syncViewing() })
+    document.addEventListener('visibilitychange', syncViewing)
+  }
 
   try {
     ui.status = await api.status()

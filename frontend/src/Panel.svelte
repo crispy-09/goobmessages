@@ -21,7 +21,7 @@
   let query = $state('')
   let chosen = $state(0)
 
-  onMount(() => { init() })
+  onMount(() => { init({ panel: true }) })
 
   const shown = $derived.by(() => {
     const q = query.trim().toLowerCase()

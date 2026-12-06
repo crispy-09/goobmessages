@@ -33,6 +33,9 @@ const (
 	appSettings = "GoobMessages"      // the settings folder's name in the user's config folder
 )
 
+// mainWindowName names the main window (the menu bar panel is "panel"); Messages.SetViewing listens only to it.
+const mainWindowName = "main"
+
 //go:embed all:frontend/dist
 var assets embed.FS
 
@@ -105,7 +108,7 @@ func main() {
 	settings.app = app
 
 	mw = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:      "main",
+		Name:      mainWindowName,
 		Title:     title,
 		Width:     int(settings.Float("windowWidth", 1100)),
 		Height:    int(settings.Float("windowHeight", 740)),
