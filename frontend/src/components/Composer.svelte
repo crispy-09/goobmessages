@@ -118,11 +118,13 @@
   let holdTimer = 0
   let held = false
   const canLater = $derived(settings.sendLater && !!text.trim() && !!conv)
-  const laterItems = $derived([
-    ...quickTimes().map((q) => ({ label: `${q.label} · ${new Date(q.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, icon: Clock, onSelect: () => schedule(q.at) })),
-    { label: 'Pick a time…', icon: Clock, onSelect: () => (pickTime = true) },
-  ])
+  // The quick times are worked out each time the menu opens, from the clock at that moment.
+  let laterItems = $state([])
   function openLater(el) {
+    laterItems = [
+      ...quickTimes().map((q) => ({ label: `${q.label} · ${new Date(q.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, icon: Clock, onSelect: () => schedule(q.at) })),
+      { label: 'Pick a time…', icon: Clock, onSelect: () => (pickTime = true) },
+    ]
     laterAnchor = el.getBoundingClientRect()
     laterOpen = true
   }
