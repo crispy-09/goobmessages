@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -51,10 +52,31 @@ type scheduler struct {
 
 func newScheduler(b Backend, dir string) *scheduler {
 	s := &scheduler{b: b, path: filepath.Join(dir, "scheduled.json"), stop: make(chan struct{}), now: time.Now}
-	if data, err := os.ReadFile(s.path); err == nil {
-		_ = json.Unmarshal(data, &s.items)
-	}
+	s.loadLocked()
 	return s
+}
+
+// loadLocked reads the file. One that can't be read is renamed to scheduled.json.bad (and logged, without its
+// content), so it is never written over.
+func (s *scheduler) loadLocked() {
+	data, err := os.ReadFile(s.path)
+	if err != nil {
+		return
+	}
+	var items []Scheduled
+	if err := json.Unmarshal(data, &items); err != nil {
+		s.setAsideLocked("not valid JSON") // the parser's message quotes a character of the file: not logged
+		return
+	}
+	s.items = items
+}
+
+func (s *scheduler) setAsideLocked(why string) {
+	if err := os.Rename(s.path, s.path+".bad"); err != nil {
+		log.Printf("Send Later: %s can't be read (%s) nor moved aside (%v)", filepath.Base(s.path), why, err)
+		return
+	}
+	log.Printf("Send Later: %s can't be read (%s); kept as %s.bad", filepath.Base(s.path), why, filepath.Base(s.path))
 }
 
 func (s *scheduler) start() {

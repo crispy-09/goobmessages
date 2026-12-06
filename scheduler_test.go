@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -182,5 +184,25 @@ func TestSchedulerDueWhileClosedAsks(t *testing.T) {
 	s2.fire(false)
 	if len(f.sentList()) != 0 || s2.list("")[0].State != "stale" {
 		t.Fatalf("sent=%v items=%v", f.sentList(), s2.list(""))
+	}
+}
+
+// A damaged file is kept aside as scheduled.json.bad, never written over.
+func TestSchedulerKeepsDamagedFileAside(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "scheduled.json")
+	if err := os.WriteFile(path, []byte("[{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeSender{phase: PhaseReady}
+	s := newScheduler(f, dir)
+	s.start()
+	defer s.close()
+	if _, err := s.add("c1", "hi", "", time.Now().Add(time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	bad, err := os.ReadFile(path + ".bad")
+	if err != nil || string(bad) != "[{not json" {
+		t.Fatalf("damaged file not kept: %q %v", bad, err)
 	}
 }
