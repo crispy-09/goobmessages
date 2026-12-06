@@ -92,6 +92,7 @@ type App struct {
 	cacheSave  map[string]*time.Timer // debounced cache writes per conversation (guarded by cacheMu)
 	mediaSrv   *mediaServer
 	onUnread   func(int) // told the unread count whenever it changes (tray, dock badge)
+	hooks      AccountHooks
 	previews   *previewStore
 	avatar     *avatarLoader
 	quit       atomic.Bool
@@ -361,6 +362,7 @@ func (a *App) loggedOut(reason string) {
 		cli.Disconnect()
 	}
 	_ = storage.DeleteSession()
+	a.accountReset()
 	a.resetMessageCache()
 	a.store.Reset()
 	a.mediaCache.Reset()
@@ -438,6 +440,7 @@ func (a *App) googlePair(ctx context.Context) error {
 	if err := storage.SaveSession(auth); err != nil {
 		a.log.Warn().Err(err).Msg("Couldn't save session")
 	}
+	a.accountReset() // a new pairing: nothing kept for an earlier account is sent to this one
 	a.notif.BeginCatchUp()
 	go a.connect(auth)
 	return nil
@@ -1389,7 +1392,14 @@ func hasSubtitleSupport() bool { return goruntime.GOOS != "windows" }
 
 // ---------------------------------------------------------------- Backend
 
-func (a *App) Start(ctx context.Context)  { a.startup(ctx) }
-func (a *App) Stop()                      { a.shutdown(a.ctx) }
-func (a *App) MediaHandler() http.Handler { return a.mediaSrv.handler(a) }
-func (a *App) SetOnUnread(fn func(int))   { a.onUnread = fn }
+func (a *App) Start(ctx context.Context)      { a.startup(ctx) }
+func (a *App) Stop()                          { a.shutdown(a.ctx) }
+func (a *App) MediaHandler() http.Handler     { return a.mediaSrv.handler(a) }
+func (a *App) SetOnUnread(fn func(int))       { a.onUnread = fn }
+func (a *App) SetAccountHooks(h AccountHooks) { a.hooks = h }
+
+func (a *App) accountReset() {
+	if a.hooks.Reset != nil {
+		a.hooks.Reset()
+	}
+}

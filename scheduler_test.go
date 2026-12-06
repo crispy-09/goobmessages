@@ -241,3 +241,19 @@ func TestBlockAndDeleteCancelScheduled(t *testing.T) {
 		t.Fatal("a failed delete must keep the scheduled messages")
 	}
 }
+
+// Signing out drops what was scheduled and deletes the file, so a later account never gets it.
+func TestLogoutClearsScheduled(t *testing.T) {
+	dir := t.TempDir()
+	m := newMessages(NewMock(nil), dir)
+	if _, err := m.ScheduleText("c1", "hi", "", time.Now().Add(time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	m.Logout()
+	if len(m.Scheduled("")) != 0 {
+		t.Fatal("still scheduled after signing out")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "scheduled.json")); !os.IsNotExist(err) {
+		t.Fatalf("file left behind: %v", err)
+	}
+}

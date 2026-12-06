@@ -277,6 +277,16 @@ func (s *scheduler) cancel(id string) error {
 	return nil
 }
 
+// clear drops every scheduled message and deletes the file (signed out, or a new pairing: the conversation ids
+// belong to the old account, and another account can use the same ones).
+func (s *scheduler) clear() {
+	s.mu.Lock()
+	s.items = nil
+	_ = os.Remove(s.path)
+	s.mu.Unlock()
+	s.changed()
+}
+
 // cancelConversation drops every message scheduled for a conversation (it was deleted or blocked). One already
 // being sent can't be stopped; it is removed when the send finishes.
 func (s *scheduler) cancelConversation(cid string) {

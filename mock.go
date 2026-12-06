@@ -38,6 +38,7 @@ type Mock struct {
 	focused  bool
 	notif    *Notifier
 	onUnread func(int)
+	hooks    AccountHooks
 	pairing  int // bumped to cancel a running pairing simulation
 	seq      int
 }
@@ -100,10 +101,17 @@ func (m *Mock) Start(ctx context.Context) {
 	m.notif.OnResponse(m.onNotification)
 	go func() { time.Sleep(300 * time.Millisecond); m.emitStatus() }()
 }
-func (m *Mock) Stop()                      {}
-func (m *Mock) MediaHandler() http.Handler { return mockMediaHandler() }
-func (m *Mock) SetOnUnread(fn func(int))   { m.onUnread = fn }
-func (m *Mock) Version() string            { return appVersion }
+func (m *Mock) Stop()                          {}
+func (m *Mock) MediaHandler() http.Handler     { return mockMediaHandler() }
+func (m *Mock) SetOnUnread(fn func(int))       { m.onUnread = fn }
+func (m *Mock) SetAccountHooks(h AccountHooks) { m.hooks = h }
+
+func (m *Mock) accountReset() {
+	if m.hooks.Reset != nil {
+		m.hooks.Reset()
+	}
+}
+func (m *Mock) Version() string { return appVersion }
 
 func (m *Mock) onNotification(res notifications.NotificationResult) {
 	if res.Error != nil {
@@ -718,6 +726,7 @@ func (m *Mock) StartPairing() {
 		m.build()
 		m.status = Status{Phase: PhaseReady}
 		m.mu.Unlock()
+		m.accountReset() // a new pairing
 		m.emitStatus()
 		m.emitConversations()
 	}()
@@ -736,6 +745,7 @@ func (m *Mock) Logout() {
 	m.convs, m.order = map[string]*mconv{}, nil
 	m.status = Status{Phase: PhaseLogin}
 	m.mu.Unlock()
+	m.accountReset()
 	emit("conversations", []model.Conversation{})
 	m.emitStatus()
 }

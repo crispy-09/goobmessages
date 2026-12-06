@@ -20,6 +20,8 @@ type Backend interface {
 	Stop()
 	MediaHandler() http.Handler
 	SetOnUnread(func(int))
+	// SetAccountHooks is called once, before Start, with what the backend tells about the account (see AccountHooks).
+	SetAccountHooks(AccountHooks)
 
 	GetStatus() Status
 	StartPairing()
@@ -56,6 +58,13 @@ type Backend interface {
 	Version() string
 }
 
+// AccountHooks are how the backend tells the Messages service about the account, for what is kept outside the
+// backend (Send Later). Reset: the account is gone (signed out, unpaired from the phone) or a new pairing has
+// just been made; nothing kept for the previous one may be sent to this one.
+type AccountHooks struct {
+	Reset func()
+}
+
 // Messages is the Wails service the page calls: every method goes to the chosen Backend.
 type Messages struct {
 	b     Backend
@@ -66,7 +75,9 @@ type Messages struct {
 }
 
 func newMessages(b Backend, dir string) *Messages {
-	return &Messages{b: b, sched: newScheduler(b, dir)}
+	m := &Messages{b: b, sched: newScheduler(b, dir)}
+	b.SetAccountHooks(AccountHooks{Reset: m.sched.clear})
+	return m
 }
 
 // Wails calls these only when the signatures match its ServiceStartup / ServiceShutdown interfaces exactly.
@@ -110,6 +121,7 @@ func (m *Messages) SetTyping(cid string) { m.b.SetTyping(cid) }
 func (m *Messages) SetArchived(cid string, archived bool) error {
 	return m.b.SetArchived(cid, archived)
 }
+
 // Deleting or blocking a conversation also cancels its Send Later messages: they could no longer be seen anywhere.
 func (m *Messages) DeleteConversation(cid string) error {
 	if err := m.b.DeleteConversation(cid); err != nil {
