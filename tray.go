@@ -51,6 +51,7 @@ func setupTray(app *application.App, mainWindow *application.WebviewWindow, sett
 		t.tray.SetTemplateIcon(trayTemplateIcon)
 		t.panel = newPanel(app, onPanel)
 		t.tray.AttachWindow(t.panel).WindowOffset(4)
+		t.tray.OnClick(t.togglePanel)
 		t.tray.OnRightClick(func() { t.tray.OpenMenu() })
 	} else {
 		t.tray.SetIcon(trayIcon)
@@ -117,12 +118,30 @@ func (t *Tray) setVisible(on bool) {
 // icon there would be no way back to the app.
 func (t *Tray) Visible() bool { return t.visible }
 
+// togglePanel is a click on the menu bar icon: it closes the panel if it is open, else opens it.
+func (t *Tray) togglePanel() {
+	if t.panel.IsVisible() {
+		t.panel.Hide()
+		return
+	}
+	t.showPanel()
+}
+
+// showPanel places the panel under the icon, shows it, makes it key, and makes the app active. The panel is a
+// non-activating NSPanel (it doesn't pull the main window forward), but a key panel in an app that is not active
+// takes clicks only: key presses still go to the app that was active, so nothing could be typed in its search
+// field, quick reply or chat. Activating here, right after the user's click on the icon, gives it the keyboard.
+func (t *Tray) showPanel() {
+	t.tray.ShowWindow()
+	activateForKeyboard()
+}
+
 // showPanelChat opens the panel at a chat (macOS; used by the mock's GOOBMESSAGES_MOCK_PANEL, for checks).
 func (t *Tray) showPanelChat(cid string) {
 	if t.panel == nil {
 		return
 	}
-	t.panel.Show()
+	t.showPanel()
 	time.Sleep(500 * time.Millisecond)
 	t.panel.EmitEvent("panel:open-chat", cid)
 }
@@ -144,8 +163,8 @@ func newPanel(app *application.App, onPanel func(bool)) *application.WebviewWind
 		// nothing else is open. Wails' HideOnEscape would hide the panel before the page saw the key.
 		BackgroundType: application.BackgroundTypeTransparent,
 		Mac: application.MacWindow{
-			// An NSPanel that doesn't activate the app: it takes keyboard focus without pulling the main window
-			// (or the Dock icon) forward, the way the system's own menu bar extras behave.
+			// An NSPanel that doesn't activate the app by itself. That alone leaves key presses with the app that
+			// was active, so showPanel activates the app when the icon is clicked (see there).
 			WindowClass:      application.MacWindowClassPanel,
 			PanelPreferences: application.MacPanelPreferences{NonActivating: true},
 			WindowLevel:      application.MacWindowLevelPopUpMenu,

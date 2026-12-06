@@ -163,9 +163,17 @@ func main() {
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		running.Store(true)
 		badge(lastUnread.get())
-		// GOOBMESSAGES_MOCK_PANEL=<conversation id>: the mock opens the menu bar panel at that chat (for checks).
+		// GOOBMESSAGES_MOCK_PANEL=<conversation id>: the mock opens the menu bar panel at that chat (for checks);
+		// with GOOBMESSAGES_MOCK_PANEL_TYPE=<text> it also types that text and Return there (mockprobe_darwin.go).
 		if cid := os.Getenv("GOOBMESSAGES_MOCK_PANEL"); useMock && cid != "" {
-			go func() { time.Sleep(3 * time.Second); tray.showPanelChat(cid) }()
+			go func() {
+				time.Sleep(3 * time.Second)
+				if text := os.Getenv("GOOBMESSAGES_MOCK_PANEL_TYPE"); text != "" {
+					mockPanelTypeCheck(tray, cid, text)
+					return
+				}
+				tray.showPanelChat(cid)
+			}()
 		}
 	})
 	backend.SetOnUnread(refreshUnread)
