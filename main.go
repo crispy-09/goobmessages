@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"goobkit/theme"
@@ -135,15 +136,31 @@ func main() {
 
 	// The unread count: window title, menu bar label, and the dock badge.
 	var lastUnread atomic32
+	// The dock service waits for the main thread (dispatch_sync), so a badge call made on the main thread ends
+	// the program (SIGTRAP), and the real backend reports its state there while the services start. So: only
+	// once the application runs, and never on the main thread.
+	var running atomic.Bool
+	badge := func(n int) {
+		if !running.Load() {
+			return
+		}
+		go func() {
+			if settings.Bool("dockBadge", true) && n > 0 {
+				_ = dockSvc.SetBadge(strconv.Itoa(n))
+			} else {
+				_ = dockSvc.RemoveBadge()
+			}
+		}()
+	}
 	refreshUnread := func(n int) {
 		lastUnread.set(n)
 		tray.SetUnread(n, settings.Bool("trayCount", true))
-		if settings.Bool("dockBadge", true) && n > 0 {
-			_ = dockSvc.SetBadge(strconv.Itoa(n))
-		} else {
-			_ = dockSvc.RemoveBadge()
-		}
+		badge(n)
 	}
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		running.Store(true)
+		badge(lastUnread.get())
+	})
 	backend.SetOnUnread(refreshUnread)
 	prev := settings.OnChange
 	settings.OnChange = func(key string, value any) {

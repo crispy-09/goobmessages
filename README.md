@@ -75,6 +75,8 @@ Not verified, because it needs a real account or the user's phone: Google sign-i
 
 ## Quirks
 
+- **The dock badge is set off the main thread, after the app has started.** Wails' dock service waits for the main thread, so calling it there ends the program; the real backend used to do that at launch (the mock never did, so mock runs didn't show it).
+
 - Unsigned builds work, but the keychain asks again after each rebuild; sign with a stable identity.
 - The Linux sign-in needs the `gtk3` build tag with Wails v3.
 - `wails3 package` writes a `build/darwin/Assets.car` that differs each run; it is ignored.
