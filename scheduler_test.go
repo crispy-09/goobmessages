@@ -165,3 +165,22 @@ func TestSchedulerSendNowOnce(t *testing.T) {
 		t.Fatalf("sent %v", got)
 	}
 }
+
+// A message that came due while the app was closed asks first, however little it is overdue.
+func TestSchedulerDueWhileClosedAsks(t *testing.T) {
+	dir := t.TempDir()
+	f := &fakeSender{phase: PhaseReady}
+	now := time.Now()
+	s := newScheduler(f, dir)
+	s.now = func() time.Time { return now }
+	s.add("c1", "hi", "", now.Add(time.Minute).UnixMilli())
+	later := now.Add(2 * time.Minute) // 1 minute overdue at the next start
+	s2 := newScheduler(f, dir)
+	s2.now = func() time.Time { return later }
+	s2.start()
+	defer s2.close()
+	s2.fire(false)
+	if len(f.sentList()) != 0 || s2.list("")[0].State != "stale" {
+		t.Fatalf("sent=%v items=%v", f.sentList(), s2.list(""))
+	}
+}

@@ -12,10 +12,11 @@ import (
 )
 
 // Send Later. A scheduled message waits in a file in the settings folder and is sent by this program, so it goes
-// out only while GoobMessages is running and connected (the phone has no timer for it). One that is more than
-// staleAfter overdue when its time comes (the Mac slept, or the app was closed) is never sent on its own: it is
-// marked stale and the page asks. The scheduler works through the Backend interface, so the mock and the real
-// backend behave the same.
+// out only while GoobMessages is running and connected (the phone has no timer for it). It is never sent on its own
+// when it is late: one more than staleAfter overdue (the Mac slept, or the app was offline), one that came due
+// during a sleep, and one that came due while the app was closed (however little it is overdue) are marked stale
+// and the page asks. The scheduler works through the Backend interface, so the mock and the real backend behave
+// the same.
 
 // Scheduled is one waiting message.
 type Scheduled struct {
@@ -58,14 +59,22 @@ func newScheduler(b Backend, dir string) *scheduler {
 
 func (s *scheduler) start() {
 	s.mu.Lock()
-	for i := range s.items { // whatever came due while the app was closed asks first
-		if s.items[i].State == stateWaiting && s.overdue(s.items[i]) {
-			s.items[i].State = stateStale
-		}
-	}
+	s.markDueStaleLocked()
 	s.saveLocked()
 	s.mu.Unlock()
 	go s.loop()
+}
+
+// markDueStaleLocked runs on start: whatever came due while the app was closed asks first, however little it is
+// overdue, and one that was being sent when the app stopped may or may not have gone out, so it asks too.
+func (s *scheduler) markDueStaleLocked() {
+	now := s.now().UnixMilli()
+	for i := range s.items {
+		it := &s.items[i]
+		if (it.State == stateWaiting && it.At <= now) || it.State == stateSending {
+			it.State = stateStale
+		}
+	}
 }
 
 func (s *scheduler) close() {
