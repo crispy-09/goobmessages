@@ -13,6 +13,9 @@
   import Avatar from './components/Avatar.svelte'
   import { ui, init } from './lib/state.svelte.js'
   import { listTime } from './lib/format.js'
+  import { api } from './lib/api.js'
+  import { settings } from './lib/settings.svelte.js'
+  import ArrowUp from '@lucide/svelte/icons/arrow-up'
 
   let search = $state(null)
   let query = $state('')
@@ -49,6 +52,20 @@
       chat(shown[chosen])
     }
   }
+  // Quick reply to the highlighted conversation, from the panel (switch: Settings > General).
+  let reply = $state('')
+  let sent = $state('')
+  const target = $derived(shown[chosen])
+  const canReply = $derived(settings.panelReply && target && !target.readOnly)
+  $effect(() => { target?.id; reply = ''; sent = '' })
+  async function sendReply() {
+    const body = reply.trim()
+    if (!body || !target) return
+    reply = ''
+    try { await api.sendText(target.id, body, ''); sent = `Sent to ${target.name || 'this chat'}` } catch (e) { sent = String(e?.message ?? e) }
+    setTimeout(() => (sent = ''), 2500)
+  }
+  function replyKeys(e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendReply() } }
   const unread = $derived(ui.conversations.filter((c) => c.unread && !c.archived).length)
 </script>
 
@@ -69,6 +86,13 @@
       <p class="none">{ui.status.phase === 'ready' ? (query ? 'No matches' : 'No conversations') : 'Open the window to connect your phone.'}</p>
     {/each}
   </div>
+  {#if canReply}
+    <div class="reply">
+      <input bind:value={reply} onkeydown={replyKeys} placeholder={`Reply to ${target.name || 'this chat'}`} aria-label="Quick reply" />
+      <IconButton icon={ArrowUp} label="Send" variant="round-accent" size="sm" disabled={!reply.trim()} onclick={sendReply} />
+    </div>
+    {#if sent}<p class="sent" role="status">{sent}</p>{/if}
+  {/if}
 </div>
 
 <style>
@@ -79,5 +103,12 @@
   .count { font-size: var(--text-sm); font-weight: var(--weight-regular); color: var(--text-2); }
   .search { padding: 0 var(--space-5) var(--space-4); }
   .places { flex: 1; padding: 0 var(--space-4) var(--space-4); display: flex; flex-direction: column; gap: 1px; outline: none; }
+  .places > :global(*) { flex: none; }
+  .places { overflow-y: auto; }
+  .reply { display: flex; align-items: center; gap: var(--space-3); margin: 0 var(--space-5) var(--space-4); padding: 3px 3px 3px var(--space-5); border: 1px solid var(--field-border); background: var(--field); border-radius: var(--radius-full); }
+  .reply:focus-within { border-color: var(--accent-text); }
+  .reply input { flex: 1; min-width: 0; border: none; outline: none; background: none; color: var(--text); font: inherit; font-size: var(--text-md); box-shadow: none; }
+  .reply input::placeholder { color: var(--placeholder); }
+  .sent { margin: 0 var(--space-6) var(--space-4); font-size: var(--text-sm); color: var(--text-2); }
   .none { color: var(--text-2); text-align: center; margin-top: var(--space-8); }
 </style>

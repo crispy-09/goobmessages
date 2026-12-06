@@ -35,17 +35,20 @@ Have / partly / missing, against the Swift app (S) and the old Wails v2 client (
 | Drafts per chat | yes | no | have |
 | Photos, video, files: view, save | yes | yes | have |
 | Attach: paste, drop, button | yes | partly | have |
-| HEIC to JPEG on attach | yes | no | missing |
-| Voice messages (record) | yes | no | missing |
+| HEIC to JPEG on attach | yes | no | have on macOS (`sips`; unit-tested, not run on a phone photo) |
+| Voice messages | yes | no | play: have (mock audio); record: missing |
 | Notifications with reply / mark read | yes | partly | have (delivery unverified) |
-| One notification per chat, sleep summary | yes | no | partly (per chat yes, sleep summary missing) |
+| One notification per chat, sleep summary | yes | no | have, carried from the port (unverified: needs real sleep and wake) |
 | Hide alerts per chat | yes | yes | have |
-| Send Later | yes | no | missing |
-| Block / report spam | yes | no | missing |
-| GoobLink call and phone camera | yes | no | missing (belongs to the GoobLink work) |
+| Send Later | yes | no | have (mock only; sent only while the app runs and is connected; stale items ask first) |
+| Block / report spam | yes | no | have (mock only; the real RPC has never run) |
+| Message info, jump to date, photos and files per chat | yes | no | have |
+| GoobLink call and phone camera | yes | no | my half built behind the `gooblink` switch (off); GoobLink lacks `--dial` and `--photo` (see `docs/feedback.md`) |
+| Quick reply in the menu bar panel | no | no | have (macOS) |
+| Narrow window (list or conversation, with Back) | no | no | have |
 | Run in background, menu bar icon, open at login | yes | partly | have |
 | Dock badge | yes | no | have |
-| Reconnect after sleep or network change | yes | partly | partly (libgm reconnects; no sleep hook yet) |
+| Reconnect after sleep or network change | yes | partly | have (clock-gap wake hook plus libgm; unverified) |
 | Shortcuts and a shortcuts sheet | yes | no | have |
 | Keychain session | no | no | have |
 
@@ -66,20 +69,20 @@ Linux: `go build -tags gtk3,production` on a Linux machine with GTK3 and WebKitG
 
 ## What was checked
 
-On macOS, against the mock, the packaged app, dark theme: the list at 5,000 rows, threads (group, media, RTL, CJK), sending and the status line, the shortcuts sheet, settings, new message. `go test` (main and internal packages) and `npm test` (16 tests) pass; the Windows cross-build compiles ("built, not run"). The app was signed with the Goob identity and the signature verifies.
+On macOS, against the mock, the packaged app, dark theme: the list at 5,000 rows, threads (group, media, RTL, CJK), sending and the status line, the shortcuts sheet, settings, new message, light theme with several accents, the menu bar panel with quick reply, the pairing screen, a failed send, a 620 px wide window, Send Later (menu, pending bubble, stale ask, automatic send, Send now). Notifications were skipped in tests (`GOOBMESSAGES_NO_NOTIFY=1`). `go test` (main and internal packages) and `npm test` (20 tests) pass; the Windows cross-build compiles ("built, not run"). The app was signed with the Goob identity and the signature verifies.
 
-Not verified, because it needs a real account or the user's phone: Google sign-in and the emoji pairing, the libgm connection and sending or receiving, the keychain round trip of a real session, notification delivery and the Reply action (the system asks for permission), real media download, link previews from the network, the real message cache, any Windows or Linux run (Linux was not compiled at all, it needs a Linux host), light theme, the menu bar panel, Dock badge and file drop, the pairing and failed-send screens in the packaged app.
+Not verified, because it needs a real account or the user's phone: Google sign-in and the emoji pairing, the libgm connection and sending or receiving, the keychain round trip of a real session, notification delivery and the Reply action (the system asks for permission), real media download, link previews from the network, the real message cache, any Windows or Linux run (Linux was not compiled at all, it needs a Linux host), the Dock badge (not readable by script; the callback code runs), file drop, the real block RPC and any real sleep and wake.
 
 ## Quirks
 
 - Unsigned builds work, but the keychain asks again after each rebuild; sign with a stable identity.
 - The Linux sign-in needs the `gtk3` build tag with Wails v3.
 - `wails3 package` writes a `build/darwin/Assets.car` that differs each run; it is ignored.
-- The tray icons and app icon are still the template's placeholders.
+- Send Later items are kept in `scheduled.json` beside the settings and are sent only while the app runs and is connected; one more than 10 minutes late, or after a clock jump, asks first.
+- Settings live in two places by rule: `Prefs` (backend) hold what the Go side uses, the Settings service holds window-only options and the Go-side feature switches.
+- Notification permission is requested asynchronously; the app starts without waiting for the answer.
 
 ## Ideas
 
-- Sleep summary notification, Send Later, Block, voice messages, HEIC conversion (the Swift app has them).
-- Jump to date, per-chat media gallery, message info (sent / delivered times).
-- Notification grouping by chat, a quick-reply panel from the menu bar panel.
-- Light-theme screenshot pass and a Windows run.
+- Voice message recording; a real GoobLink call and phone camera once GoobLink has the commands.
+- Notification grouping by chat in the system centre; a Windows and Linux run.

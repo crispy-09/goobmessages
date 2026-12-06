@@ -32,6 +32,10 @@
   let newOpen = $state(false)
   let shortcutsOpen = $state(false)
   let width = $state(settings.sidebarWidth)
+  // A narrow window shows the list or the conversation, not both (the list's width is the whole window).
+  let innerWidth = $state(1200)
+  const narrow = $derived(innerWidth < 720)
+  const single = $derived(narrow && ready && !!ui.selectedId && !settingsOpen)
 
   onMount(() => { init() })
 
@@ -97,12 +101,14 @@
   }
 </script>
 
-<svelte:window onkeydown={keys} />
+<svelte:window onkeydown={keys} bind:innerWidth />
 
 <svelte:boundary onerror={(e) => console.error('UI error', e)}>
-  <AppWindow sidebarWidth={ready ? width : 260}>
+  <AppWindow sidebarWidth={!ready ? 260 : narrow ? (single ? 0 : innerWidth) : width}>
     {#snippet sidebar()}
-      {#if ready}
+      {#if single}
+        <!-- the conversation has the whole window; Back returns to the list -->
+      {:else if ready}
         <ConversationList bind:this={list} bind:search bind:query bind:jump onnew={() => (newOpen = true)} onsettings={() => (settingsOpen ? (settingsOpen = false) : openSettings())} />
       {:else}
         <header class="plain gk-drag">
@@ -116,7 +122,7 @@
     <div class="stage">
       {#if ready}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (a focusable separator: arrow keys resize) -->
-        <div class="resizer" role="separator" aria-orientation="vertical" aria-label="Resize the conversation list" tabindex="0" onpointerdown={startResize} onkeydown={resizeKey}></div>
+        {#if !narrow}<div class="resizer" role="separator" aria-orientation="vertical" aria-label="Resize the conversation list" tabindex="0" onpointerdown={startResize} onkeydown={resizeKey}></div>{/if}
         <div class="thread">
           {#if phase === 'connecting'}
             <div class="banner"><Notice tone="info">Connecting to your phone…</Notice></div>
@@ -125,7 +131,7 @@
           {:else if ui.status.banner}
             <div class="banner"><Notice tone="warning">{ui.status.banner}</Notice></div>
           {/if}
-          <Thread bind:this={thread} bind:jump onnew={() => (newOpen = true)} />
+          <Thread bind:this={thread} bind:jump onnew={() => (newOpen = true)} onback={single ? () => select('') : null} />
         </div>
       {:else if phase === 'login'}
         <PairingView />

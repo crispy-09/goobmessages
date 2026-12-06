@@ -25,6 +25,7 @@
     <SettingsRow title={mac ? 'Show in the menu bar' : 'Show in the tray'}>
       <Switch checked={settings.tray} onchange={(on) => setSetting('tray', on)} />
     </SettingsRow>
+    {#if mac}<SettingsRow title="Quick reply in the panel"><Switch checked={settings.panelReply} disabled={!settings.tray} onchange={(on) => setSetting('panelReply', on)} /></SettingsRow>{/if}
   </SettingsGroup>
 
   <SettingsGroup title="Window" footer="With this on, closing the window leaves the app running, so notifications keep coming. Quit from the menu bar icon, the app menu or with the quit shortcut.">

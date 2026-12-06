@@ -7,6 +7,7 @@ import { Settings } from '../../bindings/goobmessages/index.js'
 
 export const defaults = {
   tray: true, // show the menu bar / tray icon
+  panelReply: true, // a quick-reply box in the menu bar panel
   trayCount: true, // the unread count beside the menu bar icon
   dockBadge: true, // the unread count on the Dock / taskbar icon
   sidebarWidth: 320,

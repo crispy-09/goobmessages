@@ -9,6 +9,7 @@
   import { IconButton, SearchField, Menu, Dialog, Button, Notice, toast as kitToast } from '@goobkit/ui'
   import Search from '@lucide/svelte/icons/search'
   import Ellipsis from '@lucide/svelte/icons/ellipsis'
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left'
   import ChevronUp from '@lucide/svelte/icons/chevron-up'
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import X from '@lucide/svelte/icons/x'
@@ -44,7 +45,7 @@
   import { previewAllowed } from '../lib/previews.svelte.js'
   import { formatShortcut } from '@goobkit/ui'
 
-  let { onnew, jump = $bindable(null) } = $props()
+  let { onnew, onback = null, jump = $bindable(null) } = $props()
 
   let list = $state()
   let composer = $state()
@@ -294,7 +295,8 @@
     </Empty>
   </div>
 {:else}
-  <header class="head gk-drag">
+  <header class="head gk-drag" class:back={!!onback}>
+    {#if onback}<IconButton icon={ChevronLeft} label="Back to conversations" onclick={onback} />{/if}
     <button class="who" onclick={() => conv.isGroup && (details = true)} disabled={!conv.isGroup} aria-label={conv.isGroup ? `${conv.name}, show participants` : conv.name}>
       <Avatar {conv} size={32} />
       <span class="title">
@@ -430,11 +432,14 @@
   .hint { color: var(--text-3); font-size: var(--text-sm); margin-top: var(--space-4); }
   .head { display: flex; align-items: center; gap: var(--space-2); flex: none; padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6); border-bottom: 0.5px solid var(--separator); min-height: 52px; box-sizing: border-box; }
   :global(html[data-titlebar='inset']) .head { padding-top: var(--space-4); }
+  /* with the list hidden, the window's buttons sit over the header */
+  :global(html[data-titlebar='inset']) .head.back { padding-left: 84px; }
   .who { display: flex; align-items: center; gap: var(--space-4); border: none; background: none; padding: 0; margin: 0; flex: 1; min-width: 0; text-align: left; color: inherit; font: inherit; cursor: default; border-radius: var(--radius-md); --wails-draggable: no-drag; }
   .who:not(:disabled) { cursor: pointer; }
   .title { display: flex; flex-direction: column; min-width: 0; }
   .name { font-weight: var(--weight-semibold); font-size: var(--text-lg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sub { font-size: var(--text-sm); color: var(--text-2); }
+  .head :global(button) { --wails-draggable: no-drag; position: relative; z-index: 3; }
   .find { display: flex; align-items: center; gap: var(--space-2); --wails-draggable: no-drag; }
   .find :global(.gk-search) { width: 200px; }
   .count { font-size: var(--text-sm); color: var(--text-2); min-width: 64px; text-align: right; white-space: nowrap; }
