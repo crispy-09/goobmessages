@@ -3,8 +3,14 @@
   Enter sends and Shift+Enter starts a line, or the other way round (Settings > Messages). Pictures can be pasted;
   files are attached with the paperclip or dropped on the thread. Drafts are kept per conversation while the app runs.
 -->
+<script module>
+  // Drafts per conversation, for this window's life: kept here so they outlive the composer (the menu bar panel
+  // drops its composer when it goes back to its list).
+  const drafts = {}
+</script>
+
 <script>
-  import { tick } from 'svelte'
+  import { tick, onDestroy } from 'svelte'
   import { IconButton, Notice, Menu, toast as kitToast } from '@goobkit/ui'
   import Clock from '@lucide/svelte/icons/clock'
   import Camera from '@lucide/svelte/icons/camera'
@@ -20,9 +26,10 @@
   import { settings } from '../lib/settings.svelte.js'
   import { fileToBase64 } from '../lib/format.js'
 
-  let { conv, replyTo = $bindable(null), replyMessage = null } = $props()
+  // compact: the menu bar panel's chat: text only (no attachments, no Send Later: a file picker or a menu would close
+  // the panel), and smaller.
+  let { conv, replyTo = $bindable(null), replyMessage = null, compact = false } = $props()
 
-  const drafts = {} // conversation -> text
   let text = $state('')
   let input = $state()
   let currentId = ''
@@ -37,6 +44,7 @@
     }
   })
   $effect(() => { if (replyTo) tick().then(() => input?.focus()) })
+  onDestroy(() => { if (currentId) drafts[currentId] = text })
 
   export function focus() { input?.focus() }
   export function attach() { pick() }
@@ -84,7 +92,7 @@
 
   async function onPaste(e) {
     const files = [...(e.clipboardData?.files ?? [])]
-    if (!files.length || !conv) return
+    if (!files.length || !conv || compact) return
     e.preventDefault()
     for (const f of files) {
       if (f.size > 100 * 1024 * 1024) { toast('That file is too large (100 MB at most).'); continue }
@@ -117,7 +125,7 @@
   let pickTime = $state(false)
   let holdTimer = 0
   let held = false
-  const canLater = $derived(settings.sendLater && !!text.trim() && !!conv)
+  const canLater = $derived(!compact && settings.sendLater && !!text.trim() && !!conv)
   // What is scheduled is fixed when the menu opens: this conversation, this text, this reply. Switching chats while
   // the menu or the "Pick a time…" dialog is open doesn't change it. The quick times are worked out then too, from
   // the clock at that moment.
@@ -162,9 +170,9 @@
 </script>
 
 {#if conv?.readOnly}
-  <div class="readonly"><Notice tone="info">You can't reply to this sender.</Notice></div>
+  <div class="readonly" class:compact><Notice tone="info">You can't reply to this sender.</Notice></div>
 {:else}
-  <div class="composer">
+  <div class="composer" class:compact>
     {#if replyTo}
       <div class="reply">
         <CornerUpLeft size={14} strokeWidth={2} aria-hidden="true" />
@@ -173,7 +181,7 @@
       </div>
     {/if}
     <div class="row">
-      <IconButton icon={Paperclip} label="Attach files" onclick={pick} />
+      {#if !compact}<IconButton icon={Paperclip} label="Attach files" onclick={pick} />{/if}
       <div class="field">
         <textarea
           bind:this={input}
@@ -188,7 +196,7 @@
         ></textarea>
       </div>
       <span class="send" role="presentation" onpointerdown={holdStart} onpointerup={holdEnd} onpointerleave={holdEnd} oncontextmenu={laterMenu}>
-        <IconButton icon={ArrowUp} label={canLater ? 'Send (hold or right-click for Send Later)' : 'Send'} variant="round-accent" disabled={!text.trim()} onclick={sendClick} />
+        <IconButton icon={ArrowUp} label={canLater ? 'Send (hold or right-click for Send Later)' : 'Send'} variant="round-accent" size={compact ? 'sm' : undefined} disabled={!text.trim()} onclick={sendClick} />
       </span>
     </div>
   </div>
@@ -202,6 +210,9 @@
   .send { display: inline-flex; }
   .composer { flex: none; padding: var(--space-4) var(--space-6) var(--space-5); }
   .readonly { flex: none; padding: var(--space-4) var(--space-6) var(--space-5); }
+  .composer.compact, .readonly.compact { padding: var(--space-3) var(--space-5) var(--space-4); }
+  .compact .row { align-items: center; }
+  .compact textarea { font-size: var(--text-md); max-height: 96px; }
   .reply {
     display: flex; align-items: center; gap: var(--space-3); margin: 0 var(--space-8) var(--space-3); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-5);
     border-radius: var(--radius-md); background: var(--fill); color: var(--text-2); font-size: var(--text-md);

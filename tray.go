@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"runtime"
 	"strconv"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -33,7 +34,9 @@ type Tray struct {
 	visible    bool
 }
 
-func setupTray(app *application.App, mainWindow *application.WebviewWindow, settings *Settings) *Tray {
+// onPanel is told each time the menu bar panel is shown (true) or hidden (false): what it shows counts as viewed
+// only while it is open (Messages.SetViewing).
+func setupTray(app *application.App, mainWindow *application.WebviewWindow, settings *Settings, onPanel func(bool)) *Tray {
 	t := &Tray{app: app, mainWindow: mainWindow}
 	t.tray = app.SystemTray.New()
 	t.tray.SetTooltip(appName)
@@ -46,7 +49,7 @@ func setupTray(app *application.App, mainWindow *application.WebviewWindow, sett
 
 	if runtime.GOOS == "darwin" {
 		t.tray.SetTemplateIcon(trayTemplateIcon)
-		t.panel = newPanel(app)
+		t.panel = newPanel(app, onPanel)
 		t.tray.AttachWindow(t.panel).WindowOffset(4)
 		t.tray.OnRightClick(func() { t.tray.OpenMenu() })
 	} else {
@@ -114,11 +117,21 @@ func (t *Tray) setVisible(on bool) {
 // icon there would be no way back to the app.
 func (t *Tray) Visible() bool { return t.visible }
 
+// showPanelChat opens the panel at a chat (macOS; used by the mock's GOOBMESSAGES_MOCK_PANEL, for checks).
+func (t *Tray) showPanelChat(cid string) {
+	if t.panel == nil {
+		return
+	}
+	t.panel.Show()
+	time.Sleep(500 * time.Millisecond)
+	t.panel.EmitEvent("panel:open-chat", cid)
+}
+
 // newPanel creates the menu bar panel once, hidden, so its page is already loaded when the icon is clicked: showing
 // it is then only a window move and an order-front, with no page load in between.
-func newPanel(app *application.App) *application.WebviewWindow {
+func newPanel(app *application.App, onPanel func(bool)) *application.WebviewWindow {
 	panel := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:            "panel",
+		Name:            panelWindowName,
 		Width:           panelWidth,
 		Height:          panelHeight,
 		URL:             "/#panel",
@@ -145,7 +158,10 @@ func newPanel(app *application.App) *application.WebviewWindow {
 	})
 	// Tell the page each time it is shown, so it can put focus in its first field.
 	panel.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) {
+		onPanel(true)
 		panel.EmitEvent("panel:shown")
 	})
+	panel.OnWindowEvent(events.Common.WindowHide, func(*application.WindowEvent) { onPanel(false) })
+	panel.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { onPanel(false) })
 	return panel
 }

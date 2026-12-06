@@ -90,7 +90,7 @@ func (s *Settings) Float(key string, def float64) float64 {
 // defaults in frontend/src/lib/settings.svelte.js. Anything else (such as "backend") is set only by hand in the
 // file or by Go.
 var pageKeys = map[string]string{
-	"tray": "bool", "panelReply": "bool", "trayCount": "bool", "dockBadge": "bool", "sidebarWidth": "number",
+	"tray": "bool", "panelReply": "bool", "panelChat": "bool", "trayCount": "bool", "dockBadge": "bool", "sidebarWidth": "number",
 	"showSenderNames": "bool", "showGroupPhotos": "bool", "showReceipts": "bool", "bigEmoji": "bool",
 	"spellcheck": "bool", "compactList": "bool", "sendLater": "bool", "jumpToDate": "bool", "mediaGallery": "bool",
 	"messageInfo": "bool", "blocking": "bool", "convertHeic": "bool", "sleepSummary": "bool", "gooblink": "bool",

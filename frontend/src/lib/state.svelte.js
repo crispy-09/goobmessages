@@ -24,9 +24,9 @@ export function toast(e) {
 }
 
 let started = false
-// The main window calls init(); the menu bar panel calls init({ panel: true }): it mirrors the same data but never
-// tells the backend which chat is being viewed (that marks chats read and holds alerts back) and doesn't open chats
-// for notification clicks (the main window does). The backend ignores viewing state from the panel as well.
+// The main window calls init(); the menu bar panel calls init({ panel: true }): it mirrors the same data, doesn't
+// follow window focus (Panel.svelte reports the chat it shows itself, which the backend counts only while the panel
+// is open) and doesn't open chats for notification clicks (the main window does).
 export async function init({ panel = false } = {}) {
   if (started) return
   started = true

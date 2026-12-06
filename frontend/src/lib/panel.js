@@ -15,3 +15,9 @@ export function panelList(conversations, query) {
 export function replyTarget(conversations, id) {
   return (id && conversations.find((c) => c.id === id)) || null
 }
+
+/** What Escape does in the panel (when no menu is open): from a chat, back to the list; from the list, close. */
+export const escapeStep = (chatId) => (chatId ? 'back' : 'hide')
+
+/** The chat the panel reports as viewed: the one it shows, while it still exists, else none (''). */
+export const viewedChat = (conversations, chatId) => replyTarget(conversations, chatId)?.id ?? ''

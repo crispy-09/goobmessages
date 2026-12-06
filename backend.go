@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http"
+	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -75,6 +76,13 @@ type Messages struct {
 	// the GoobLink hooks (gooblink.go): whether the switch is on, and the command's path
 	gate    func() bool
 	linkBin func() string
+
+	// Which chat is being viewed, as the main window and the menu bar panel report it (see SetViewing).
+	viewMu     sync.Mutex
+	mainView   string
+	mainFocus  bool
+	panelView  string
+	panelShown bool
 }
 
 func newMessages(b Backend, dir string) *Messages {
@@ -112,14 +120,57 @@ func (m *Messages) Logout()                             { m.b.Logout() }
 func (m *Messages) UseHere() error                      { return m.b.UseHere() }
 func (m *Messages) Conversations() []model.Conversation { return m.b.Conversations() }
 
-// SetViewing is accepted only from the main window: which chat is open there decides what is marked read and which
-// alerts are held back. The menu bar panel runs the same page and must never change it (Wails passes the calling
-// window in ctx; a call from Go has none).
+// SetViewing records which chat a window shows; the backend gets one chat (what is marked read and which alerts are
+// held back). Wails passes the calling window in ctx; a call from Go has none and counts as the main window.
+//
+// The main window reports its open chat and whether it has focus. The menu bar panel (window "panel") reports the
+// chat it shows, or "" for its list; that counts only while the panel is on screen, which Go itself tracks from the
+// panel's show and hide events (setPanelShown), not the page. So a chat is viewed, and marked read, only while it
+// is drawn in the focused main window or in the panel that is open. Hiding the panel forgets its chat, and opening
+// the panel alone views nothing. While the panel shows a chat it wins (it is in front and has the keyboard); when it
+// goes back to its list or closes, the main window's chat counts again. Calls from any other window are ignored.
 func (m *Messages) SetViewing(ctx context.Context, cid string, focused bool) {
-	if w, ok := ctx.Value(application.WindowKey).(application.Window); ok && w != nil && w.Name() != mainWindowName {
+	m.viewMu.Lock()
+	defer m.viewMu.Unlock()
+	switch name := callerWindow(ctx); name {
+	case "", mainWindowName:
+		m.mainView, m.mainFocus = cid, focused
+	case panelWindowName:
+		if !m.panelShown {
+			return // a call that arrives after the panel closed
+		}
+		m.panelView = cid
+	default:
 		return
 	}
-	m.b.SetViewing(cid, focused)
+	m.applyViewingLocked()
+}
+
+// setPanelShown is told when the menu bar panel is shown or hidden (tray.go). Not part of the page's API.
+func (m *Messages) setPanelShown(shown bool) {
+	m.viewMu.Lock()
+	defer m.viewMu.Unlock()
+	if m.panelShown == shown {
+		return
+	}
+	m.panelShown = shown
+	m.panelView = "" // a panel that opens starts at its list
+	m.applyViewingLocked()
+}
+
+func (m *Messages) applyViewingLocked() {
+	if m.panelShown && m.panelView != "" {
+		m.b.SetViewing(m.panelView, true)
+		return
+	}
+	m.b.SetViewing(m.mainView, m.mainFocus)
+}
+
+func callerWindow(ctx context.Context) string {
+	if w, ok := ctx.Value(application.WindowKey).(application.Window); ok && w != nil {
+		return w.Name()
+	}
+	return ""
 }
 func (m *Messages) OpenConversation(cid string) ([]model.Message, error) {
 	return m.b.OpenConversation(cid)

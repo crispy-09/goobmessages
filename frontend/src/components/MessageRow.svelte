@@ -167,7 +167,9 @@
   .reply-text b { font-weight: var(--weight-semibold); margin-right: var(--space-2); }
 
   .reactions { position: absolute; top: -14px; right: -8px; display: flex; gap: 2px; z-index: 1; }
-  .me .reactions { right: auto; left: -8px; }
+  /* on your own (right-aligned) messages the chips start at the bubble's left corner and grow to the left, into the
+     free side, so they never run past the window's edge */
+  .me .reactions { left: auto; right: calc(100% - 28px); }
   /* chips have one fixed height and a capped width: whatever a reaction carries can't make one bigger */
   .chip {
     display: inline-flex; align-items: center; gap: 2px; flex: none; box-sizing: border-box; height: 24px; max-width: 64px; overflow: hidden;

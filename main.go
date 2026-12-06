@@ -34,8 +34,11 @@ const (
 	appSettings = "GoobMessages"      // the settings folder's name in the user's config folder
 )
 
-// mainWindowName names the main window (the menu bar panel is "panel"); Messages.SetViewing listens only to it.
-const mainWindowName = "main"
+// The windows' names: Messages.SetViewing tells by them where a call comes from.
+const (
+	mainWindowName  = "main"
+	panelWindowName = "panel"
+)
 
 //go:embed all:frontend/dist
 var assets embed.FS
@@ -126,7 +129,7 @@ func main() {
 		},
 	})
 	setMainWindow(mw)
-	tray = setupTray(app, mw, settings)
+	tray = setupTray(app, mw, settings, msgSvc.setPanelShown)
 	rememberSize(mw, settings)
 
 	// Files dropped on the window go to the page, which knows which chat is open.
@@ -160,6 +163,10 @@ func main() {
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		running.Store(true)
 		badge(lastUnread.get())
+		// GOOBMESSAGES_MOCK_PANEL=<conversation id>: the mock opens the menu bar panel at that chat (for checks).
+		if cid := os.Getenv("GOOBMESSAGES_MOCK_PANEL"); useMock && cid != "" {
+			go func() { time.Sleep(3 * time.Second); tray.showPanelChat(cid) }()
+		}
 	})
 	backend.SetOnUnread(refreshUnread)
 	prev := settings.OnChange

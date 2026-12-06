@@ -583,10 +583,15 @@ func (m *Mock) LoadOlder(cid string) (bool, error) {
 	return more, nil
 }
 
+// SetViewing marks the chat read when it is viewed, as the real backend does.
 func (m *Mock) SetViewing(cid string, focused bool) {
 	m.mu.Lock()
 	m.viewing, m.focused = cid, focused
+	unread := cid != "" && focused && m.convs[cid] != nil && m.convs[cid].c.Unread
 	m.mu.Unlock()
+	if unread {
+		m.MarkRead(cid)
+	}
 }
 
 func (m *Mock) MarkRead(cid string) {

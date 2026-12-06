@@ -1,19 +1,26 @@
 <!--
   The macOS menu bar panel: the same web UI in a small NSPanel under the menu bar icon, kept loaded so it opens at once.
   It lists the conversations with something unread first, then the most recent; typing goes straight to its search
-  field; ↑/↓ move, Enter opens the conversation in the main window; Escape closes an open menu first, then the panel.
+  field; ↑/↓ move. Clicking a conversation (or Enter) shows it in the panel itself (PanelChat: its messages and a
+  compact composer), with a back button and an expand button that opens it in the main window; with "Open chats in
+  the panel" off, it opens in the main window as before. Escape closes an open menu first, then goes back from a chat
+  to the list, then closes the panel.
+  Read state: the panel tells the backend which chat it shows ("" for the list). The backend counts that only while
+  the panel is on screen (backend.go, Messages.SetViewing), so a chat is marked read while it is drawn in the open
+  panel, and never just because the panel opened.
 -->
 <script>
-  import { onMount, untrack } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { SearchField, ListRow, IconButton, onEscape, listNav } from '@goobkit/ui'
   import { Events, Window } from '@wailsio/runtime'
   import AppWindowIcon from '@lucide/svelte/icons/app-window'
   import SquarePen from '@lucide/svelte/icons/square-pen'
   import Power from '@lucide/svelte/icons/power'
   import Avatar from './components/Avatar.svelte'
+  import PanelChat from './components/PanelChat.svelte'
   import { ui, init } from './lib/state.svelte.js'
   import { listTime } from './lib/format.js'
-  import { panelList, replyTarget } from './lib/panel.js'
+  import { panelList, replyTarget, escapeStep, viewedChat } from './lib/panel.js'
   import { api } from './lib/api.js'
   import { settings } from './lib/settings.svelte.js'
   import ArrowUp from '@lucide/svelte/icons/arrow-up'
@@ -33,16 +40,40 @@
   $effect(() => { if (!target && shown[0]) untrack(() => (targetId = shown[0].id)) })
 
   const open = (arg) => Events.Emit('panel:open-main', arg)
-  const chat = (c) => open('chat:' + c.id)
+  // The chat shown in the panel, by id ('' = the list).
+  let chatId = $state('')
+  function chat(c) {
+    if (!c) return
+    if (!settings.panelChat) return open('chat:' + c.id)
+    choose(c)
+    chatId = c.id
+  }
+  async function back() {
+    const id = chatId
+    chatId = ''
+    await tick()
+    // the row of the chat just left, else the search field
+    const row = [...document.querySelectorAll('.places [role="option"]')].find((el) => el.dataset.id === id)
+    if (row) row.focus()
+    else search?.focus()
+  }
+  const expand = () => { if (chatId) open('chat:' + chatId) }
+  // Tell the backend what the panel shows; it counts only while the panel is open (see the comment at the top).
+  const viewed = $derived(viewedChat(ui.conversations, chatId))
+  $effect(() => { api.setViewing(viewed, !!viewed).catch(() => {}) })
 
-  // Each time the panel opens: start fresh, with the caret in the search field.
-  onMount(() => Events.On('panel:shown', () => {
+  // Each time the panel opens: start fresh at the list, with the caret in the search field.
+  onMount(() => Events.On('panel:shown', async () => {
+    chatId = ''
     query = ''
     choose(shown[0])
+    await tick()
     document.querySelector('.places')?.scrollTo(0, 0)
     search?.focus()
   }))
-  onEscape(() => Window.Hide())
+  // Go may ask the panel to show a chat (the mock's GOOBMESSAGES_MOCK_PANEL does).
+  onMount(() => Events.On('panel:open-chat', (e) => { const id = Array.isArray(e.data) ? e.data[0] : e.data; if (typeof id === 'string') chat(replyTarget(ui.conversations, id)) }))
+  onEscape(() => (escapeStep(chatId) === 'back' ? back() : Window.Hide()))
 
   function fieldKeys(e) {
     if (e.key === 'ArrowDown' && shown.length) {
@@ -77,6 +108,9 @@
 </script>
 
 <div class="panel">
+  {#if chatId}
+    <PanelChat id={chatId} canReply={settings.panelReply} onback={back} onexpand={expand} />
+  {:else}
   <header>
     <span class="title">Messages{#if unread}<span class="count">{unread} unread</span>{/if}</span>
     <IconButton icon={SquarePen} label="New message" size="sm" onclick={() => open('new')} />
@@ -86,7 +120,7 @@
   <div class="search"><SearchField bind:value={query} bind:ref={search} onkeydown={fieldKeys} label="Search conversations" /></div>
   <div class="places gk-scroll" role="listbox" aria-label="Conversations" use:listNav={{ select: false }}>
     {#each shown as c (c.id)}
-      <ListRow title={c.name || 'Unknown'} subtitle={c.preview} lines={2} meta={listTime(c.timestamp)} unread={c.unread} selected={c.id === targetId} onclick={() => chat(c)} onfocus={() => choose(c)}>
+      <ListRow title={c.name || 'Unknown'} subtitle={c.preview} lines={2} meta={listTime(c.timestamp)} unread={c.unread} selected={c.id === targetId} data-id={c.id} onclick={() => chat(c)} onfocus={() => choose(c)}>
         {#snippet leading()}<Avatar conv={c} size={34} />{/snippet}
       </ListRow>
     {:else}
@@ -99,6 +133,7 @@
       <IconButton icon={ArrowUp} label="Send" variant="round-accent" size="sm" disabled={!reply.trim()} onclick={sendReply} />
     </div>
     {#if sent}<p class="sent" role="status">{sent}</p>{/if}
+  {/if}
   {/if}
 </div>
 

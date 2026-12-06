@@ -33,10 +33,11 @@
 </script>
 
 <SettingsPane title="General">
-  <SettingsGroup title={mac ? 'Menu bar' : 'Tray'} footer={mac ? 'The icon opens a small panel with your recent conversations.' : 'Click the icon to show the window.'}>
+  <SettingsGroup title={mac ? 'Menu bar' : 'Tray'} footer={mac ? 'The icon opens a small panel with your recent conversations. A chat you click there opens in the panel, with a button to open it in the window.' : 'Click the icon to show the window.'}>
     <SettingsRow title={mac ? 'Show in the menu bar' : 'Show in the tray'}>
       <Switch checked={settings.tray} onchange={(on) => setSetting('tray', on)} />
     </SettingsRow>
+    {#if mac}<SettingsRow title="Open chats in the panel"><Switch checked={settings.panelChat} disabled={!settings.tray} onchange={(on) => setSetting('panelChat', on)} /></SettingsRow>{/if}
     {#if mac}<SettingsRow title="Quick reply in the panel"><Switch checked={settings.panelReply} disabled={!settings.tray} onchange={(on) => setSetting('panelReply', on)} /></SettingsRow>{/if}
   </SettingsGroup>
 
