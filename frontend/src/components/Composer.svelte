@@ -118,12 +118,16 @@
   let holdTimer = 0
   let held = false
   const canLater = $derived(settings.sendLater && !!text.trim() && !!conv)
-  // The quick times are worked out each time the menu opens, from the clock at that moment.
+  // What is scheduled is fixed when the menu opens: this conversation, this text, this reply. Switching chats while
+  // the menu or the "Pick a time…" dialog is open doesn't change it. The quick times are worked out then too, from
+  // the clock at that moment.
   let laterItems = $state([])
+  let pickFor = $state(null) // { cid, name, text, replyTo } for the dialog
   function openLater(el) {
+    const target = { cid: conv.id, name: conv.name || 'this chat', text, replyTo }
     laterItems = [
-      ...quickTimes().map((q) => ({ label: `${q.label} · ${new Date(q.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, icon: Clock, onSelect: () => schedule(q.at) })),
-      { label: 'Pick a time…', icon: Clock, onSelect: () => (pickTime = true) },
+      ...quickTimes().map((q) => ({ label: `${q.label} · ${new Date(q.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, icon: Clock, onSelect: () => schedule(target, q.at) })),
+      { label: 'Pick a time…', icon: Clock, onSelect: () => { pickFor = target; pickTime = true } },
     ]
     laterAnchor = el.getBoundingClientRect()
     laterOpen = true
@@ -140,15 +144,18 @@
     e.preventDefault()
     if (canLater) openLater(e.currentTarget)
   }
-  async function schedule(at, body = text) {
-    const reply = replyTo
+  async function schedule(target, at, body = target.text) {
     try {
-      await api.scheduleText(conv.id, body, reply || '', at)
-      text = ''
-      replyTo = null
-      drafts[conv.id] = ''
-      await tick()
-      resize()
+      await api.scheduleText(target.cid, body, target.replyTo || '', at)
+      // The box is emptied if it still holds what was scheduled (in that chat); a draft left elsewhere is dropped.
+      if (conv?.id === target.cid) {
+        if (text === target.text) text = ''
+        if (replyTo === target.replyTo) replyTo = null
+        await tick()
+        resize()
+      } else if (drafts[target.cid] === target.text) {
+        drafts[target.cid] = ''
+      }
       kitToast(`Scheduled for ${whenText(at)}`)
     } catch (e) { toast(e) }
   }
@@ -189,7 +196,7 @@
 
 <Menu bind:open={laterOpen} anchor={laterAnchor} items={laterItems} label="Send later" align="end" />
 <Menu bind:open={attachOpen} anchor={attachAnchor} items={attachItems} label="Attach" />
-<ScheduleDialog bind:open={pickTime} text={text} onsubmit={(body, at) => schedule(at, body)} />
+<ScheduleDialog bind:open={pickTime} title={`Send later to ${pickFor?.name ?? 'this chat'}`} text={pickFor?.text ?? ''} onsubmit={(body, at) => pickFor && schedule(pickFor, at, body)} />
 
 <style>
   .send { display: inline-flex; }
