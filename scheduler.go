@@ -277,6 +277,28 @@ func (s *scheduler) cancel(id string) error {
 	return nil
 }
 
+// cancelConversation drops every message scheduled for a conversation (it was deleted or blocked). One already
+// being sent can't be stopped; it is removed when the send finishes.
+func (s *scheduler) cancelConversation(cid string) {
+	s.mu.Lock()
+	kept := s.items[:0]
+	n := len(s.items)
+	for _, it := range s.items {
+		if it.ConversationID != cid || it.State == stateSending {
+			kept = append(kept, it)
+		}
+	}
+	s.items = kept
+	changed := len(kept) != n
+	if changed {
+		s.saveLocked()
+	}
+	s.mu.Unlock()
+	if changed {
+		s.changed()
+	}
+}
+
 // sendNow answers the question for a stale or failed message: yes, send it now. The item is claimed ("sending")
 // under the lock, so a second call while the first is under way is refused instead of sending it twice.
 func (s *scheduler) sendNow(id string) error {

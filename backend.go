@@ -110,9 +110,20 @@ func (m *Messages) SetTyping(cid string) { m.b.SetTyping(cid) }
 func (m *Messages) SetArchived(cid string, archived bool) error {
 	return m.b.SetArchived(cid, archived)
 }
-func (m *Messages) DeleteConversation(cid string) error { return m.b.DeleteConversation(cid) }
+// Deleting or blocking a conversation also cancels its Send Later messages: they could no longer be seen anywhere.
+func (m *Messages) DeleteConversation(cid string) error {
+	if err := m.b.DeleteConversation(cid); err != nil {
+		return err
+	}
+	m.sched.cancelConversation(cid)
+	return nil
+}
 func (m *Messages) BlockConversation(cid string, report bool) error {
-	return m.b.BlockConversation(cid, report)
+	if err := m.b.BlockConversation(cid, report); err != nil {
+		return err
+	}
+	m.sched.cancelConversation(cid)
+	return nil
 }
 func (m *Messages) Contacts() ([]Contact, error)               { return m.b.Contacts() }
 func (m *Messages) HideAlerts(cid string, hide bool)           { m.b.HideAlerts(cid, hide) }

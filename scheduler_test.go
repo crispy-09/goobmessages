@@ -206,3 +206,38 @@ func TestSchedulerKeepsDamagedFileAside(t *testing.T) {
 		t.Fatalf("damaged file not kept: %q %v", bad, err)
 	}
 }
+
+type convBackend struct {
+	fakeSender
+	deleteErr error
+}
+
+func (c *convBackend) DeleteConversation(cid string) error             { return c.deleteErr }
+func (c *convBackend) BlockConversation(cid string, report bool) error { return c.deleteErr }
+
+// Blocking or deleting a conversation cancels what was scheduled for it (it could no longer be seen there).
+func TestBlockAndDeleteCancelScheduled(t *testing.T) {
+	b := &convBackend{fakeSender: fakeSender{phase: PhaseReady}}
+	m := &Messages{b: b, sched: newScheduler(b, t.TempDir())}
+	at := time.Now().Add(time.Hour).UnixMilli()
+	for _, cid := range []string{"c1", "c2", "c3"} {
+		if _, err := m.ScheduleText(cid, "hi", "", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := m.DeleteConversation("c1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.BlockConversation("c2", false); err != nil {
+		t.Fatal(err)
+	}
+	left := m.Scheduled("")
+	if len(left) != 1 || left[0].ConversationID != "c3" {
+		t.Fatalf("left %v", left)
+	}
+	b.deleteErr = errSending // a failed delete keeps them
+	_ = m.DeleteConversation("c3")
+	if len(m.Scheduled("")) != 1 {
+		t.Fatal("a failed delete must keep the scheduled messages")
+	}
+}
