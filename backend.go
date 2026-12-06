@@ -55,6 +55,7 @@ type Backend interface {
 	SaveMedia(mediaID, keyB64, name string) error
 	Avatar(key string) string
 	LinkPreview(raw string) (*LinkPreview, error)
+	OpenLink(u string)
 	Version() string
 }
 
@@ -162,4 +163,5 @@ func (m *Messages) SaveMedia(mediaID, keyB64, name string) error {
 }
 func (m *Messages) Avatar(key string) string                     { return m.b.Avatar(key) }
 func (m *Messages) LinkPreview(raw string) (*LinkPreview, error) { return m.b.LinkPreview(raw) }
+func (m *Messages) OpenLink(u string)                            { m.b.OpenLink(u) }
 func (m *Messages) Version() string                              { return m.b.Version() }

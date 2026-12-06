@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"goobmessages/internal/model"
+	"goobmessages/internal/urlsafe"
 )
 
 // The sending side of the development backend. "Sending" changes only the in-memory list: the message goes
@@ -312,6 +313,13 @@ func (m *Mock) Avatar(key string) string {
 		return ""
 	}
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(genPNG(hash64(key), 96, 96, true))
+}
+
+// OpenLink opens a link from a message in the default browser, with the real backend's check (allow-listed schemes).
+func (m *Mock) OpenLink(u string) {
+	if urlsafe.IsOpenableLink(u) {
+		openURL(u)
+	}
 }
 
 func (m *Mock) LinkPreview(raw string) (*LinkPreview, error) {

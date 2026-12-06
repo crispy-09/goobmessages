@@ -49,7 +49,8 @@ func hostQuit() {
 	}
 }
 
-func openURL(u string) {
+// openURL opens a link in the default browser (a variable so tests can watch it).
+var openURL = func(u string) {
 	if app := application.Get(); app != nil {
 		_ = app.Browser.OpenURL(u)
 	}

@@ -23,6 +23,7 @@ export const api = {
   getMedia: (id, key, mime) => Messages.GetMedia(id, key, mime),
   saveMedia: (id, key, name) => Messages.SaveMedia(id, key, name),
   linkPreview: (url) => Messages.LinkPreview(url),
+  openLink: (url) => Messages.OpenLink(url),
   avatar: (key) => Messages.Avatar(key),
   setTyping: (id) => Messages.SetTyping(id),
   startConversation: (numbers) => Messages.StartConversation(numbers),
