@@ -157,12 +157,13 @@
   .big-emoji { font-size: 40px; line-height: 1.15; padding: 0 var(--space-2); unicode-bidi: plaintext; }
 
   /* the message a reply answers */
+  /* a quiet line above the bubble, set apart from it: a thin bar, who, and the start of what they said */
   .reply-ref {
-    display: flex; align-items: center; gap: var(--space-2); max-width: 100%; margin: 0 var(--space-3) -4px; padding: var(--space-2) var(--space-5) 6px;
-    border: none; border-radius: var(--radius-bubble) var(--radius-bubble) var(--radius-xs) var(--radius-xs); background: var(--hover); color: var(--text-2);
+    display: flex; align-items: center; gap: var(--space-2); max-width: min(100%, 420px); margin: 2px var(--space-4) 4px; padding: 1px 0 1px var(--space-3);
+    border: none; border-left: 2px solid var(--text-3); border-radius: 0; background: none; color: var(--text-2);
     font: inherit; font-size: var(--text-sm); cursor: pointer; text-align: start;
   }
-  .reply-ref:hover { background: var(--pressed); color: var(--text); }
+  .reply-ref:hover { color: var(--text); border-left-color: var(--accent); }
   .reply-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .reply-text b { font-weight: var(--weight-semibold); margin-right: var(--space-2); }
 
