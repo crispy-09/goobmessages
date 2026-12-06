@@ -4,7 +4,7 @@
   field; ↑/↓ move, Enter opens the conversation in the main window; Escape closes an open menu first, then the panel.
 -->
 <script>
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { SearchField, ListRow, IconButton, onEscape, listNav } from '@goobkit/ui'
   import { Events, Window } from '@wailsio/runtime'
   import AppWindowIcon from '@lucide/svelte/icons/app-window'
@@ -13,24 +13,24 @@
   import Avatar from './components/Avatar.svelte'
   import { ui, init } from './lib/state.svelte.js'
   import { listTime } from './lib/format.js'
+  import { panelList, replyTarget } from './lib/panel.js'
   import { api } from './lib/api.js'
   import { settings } from './lib/settings.svelte.js'
   import ArrowUp from '@lucide/svelte/icons/arrow-up'
 
   let search = $state(null)
   let query = $state('')
-  let chosen = $state(0)
+  // The highlighted conversation, by id: the list reorders when a message is sent or arrives, and a reply must
+  // still go to the chat the user chose.
+  let targetId = $state('')
 
   onMount(() => { init({ panel: true }) })
 
-  const shown = $derived.by(() => {
-    const q = query.trim().toLowerCase()
-    const all = ui.conversations.filter((c) => !c.archived)
-    const hit = q ? all.filter((c) => c.name?.toLowerCase().includes(q) || c.preview?.toLowerCase().includes(q)) : all
-    // unread first (in the order of the list), then the rest; at most 40 are drawn
-    return [...hit.filter((c) => c.unread), ...hit.filter((c) => !c.unread)].slice(0, 40)
-  })
-  $effect(() => { query; chosen = 0 })
+  const shown = $derived(panelList(ui.conversations, query))
+  const target = $derived(replyTarget(ui.conversations, targetId))
+  // A new search highlights its first hit; with nothing chosen yet (or the chosen chat gone) the first row is.
+  $effect(() => { query; untrack(() => choose(shown[0])) })
+  $effect(() => { if (!target && shown[0]) untrack(() => (targetId = shown[0].id)) })
 
   const open = (arg) => Events.Emit('panel:open-main', arg)
   const chat = (c) => open('chat:' + c.id)
@@ -38,7 +38,7 @@
   // Each time the panel opens: start fresh, with the caret in the search field.
   onMount(() => Events.On('panel:shown', () => {
     query = ''
-    chosen = 0
+    choose(shown[0])
     document.querySelector('.places')?.scrollTo(0, 0)
     search?.focus()
   }))
@@ -48,21 +48,28 @@
     if (e.key === 'ArrowDown' && shown.length) {
       e.preventDefault()
       document.querySelector('.places [role="option"]')?.focus()
-    } else if (e.key === 'Enter' && shown[chosen]) {
-      chat(shown[chosen])
+    } else if (e.key === 'Enter' && target) {
+      chat(target)
     }
   }
-  // Quick reply to the highlighted conversation, from the panel (switch: Settings > General).
+  // Quick reply to the highlighted conversation, from the panel (switch: Settings > General). The text typed is
+  // kept while messages come and go; it is cleared when the user picks another chat.
   let reply = $state('')
   let sent = $state('')
-  const target = $derived(shown[chosen])
   const canReply = $derived(settings.panelReply && target && !target.readOnly)
-  $effect(() => { target?.id; reply = ''; sent = '' })
+  function choose(c) {
+    const id = c?.id ?? ''
+    if (id === targetId) return
+    targetId = id
+    reply = ''
+    sent = ''
+  }
   async function sendReply() {
     const body = reply.trim()
     if (!body || !target) return
+    const id = target.id, name = target.name || 'this chat' // fixed now: the list may reorder during the await
     reply = ''
-    try { await api.sendText(target.id, body, ''); sent = `Sent to ${target.name || 'this chat'}` } catch (e) { sent = String(e?.message ?? e) }
+    try { await api.sendText(id, body, ''); sent = `Sent to ${name}` } catch (e) { sent = String(e?.message ?? e) }
     setTimeout(() => (sent = ''), 2500)
   }
   function replyKeys(e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendReply() } }
@@ -78,8 +85,8 @@
   </header>
   <div class="search"><SearchField bind:value={query} bind:ref={search} onkeydown={fieldKeys} label="Search conversations" /></div>
   <div class="places gk-scroll" role="listbox" aria-label="Conversations" use:listNav={{ select: false }}>
-    {#each shown as c, i (c.id)}
-      <ListRow title={c.name || 'Unknown'} subtitle={c.preview} lines={2} meta={listTime(c.timestamp)} unread={c.unread} selected={i === chosen} onclick={() => chat(c)} onfocus={() => (chosen = i)}>
+    {#each shown as c (c.id)}
+      <ListRow title={c.name || 'Unknown'} subtitle={c.preview} lines={2} meta={listTime(c.timestamp)} unread={c.unread} selected={c.id === targetId} onclick={() => chat(c)} onfocus={() => choose(c)}>
         {#snippet leading()}<Avatar conv={c} size={34} />{/snippet}
       </ListRow>
     {:else}
