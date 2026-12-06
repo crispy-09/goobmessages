@@ -134,3 +134,34 @@ func TestSchedulerEditAndCancelRefusedWhileSending(t *testing.T) {
 		t.Fatal("a sent message stays listed")
 	}
 }
+
+// Two "Send now" calls at once send the message once; the second is refused.
+func TestSchedulerSendNowOnce(t *testing.T) {
+	f := gatedSender()
+	s := newScheduler(f, t.TempDir())
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	it, _ := s.add("c1", "hi", "", now.Add(time.Minute).UnixMilli())
+	first := make(chan error)
+	go func() { first <- s.sendNow(it.ID) }()
+	<-f.started
+	second := make(chan error, 1)
+	go func() { second <- s.sendNow(it.ID) }()
+	select {
+	case err := <-second:
+		if err == nil {
+			t.Fatal("a second Send now must be refused")
+		}
+	case <-f.started:
+		t.Fatal("sent twice")
+	case <-time.After(2 * time.Second):
+		t.Fatal("second Send now neither refused nor sent")
+	}
+	close(f.gate)
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	if got := f.sentList(); len(got) != 1 {
+		t.Fatalf("sent %v", got)
+	}
+}

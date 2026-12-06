@@ -17,6 +17,13 @@
   let editOpen = $state(false)
   const edit = (it) => { editing = it; editOpen = true }
   const run = (p) => p.catch(toast)
+  // "Send now" is pressed once: the button stays disabled until the backend answers.
+  let pending = $state({})
+  async function sendNow(id) {
+    if (pending[id]) return
+    pending[id] = true
+    try { await api.sendScheduledNow(id) } catch (e) { toast(e) } finally { delete pending[id] }
+  }
 </script>
 
 {#if items.length}
@@ -37,7 +44,7 @@
           {/if}
           {#if it.state !== 'sending'}
             <span class="grow"></span>
-            {#if it.state !== 'waiting'}<Button size="sm" variant="primary" onclick={() => run(api.sendScheduledNow(it.id))}>Send now</Button>{/if}
+            {#if it.state !== 'waiting'}<Button size="sm" variant="primary" disabled={!!pending[it.id]} onclick={() => sendNow(it.id)}>Send now</Button>{/if}
             <Button size="sm" onclick={() => edit(it)}>Edit</Button>
             <Button size="sm" onclick={() => run(api.cancelScheduled(it.id))}>{it.state === 'waiting' ? 'Cancel' : 'Delete'}</Button>
           {/if}

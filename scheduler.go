@@ -246,27 +246,23 @@ func (s *scheduler) cancel(id string) error {
 	return nil
 }
 
-// sendNow answers the question for a stale or failed message: yes, send it now.
+// sendNow answers the question for a stale or failed message: yes, send it now. The item is claimed ("sending")
+// under the lock, so a second call while the first is under way is refused instead of sending it twice.
 func (s *scheduler) sendNow(id string) error {
 	s.mu.Lock()
-	var it *Scheduled
-	for i := range s.items {
-		if s.items[i].ID == id {
-			c := s.items[i]
-			it = &c
-		}
-	}
-	s.mu.Unlock()
-	if it == nil {
+	p := s.findLocked(id)
+	switch {
+	case p == nil:
+		s.mu.Unlock()
 		return errors.New("that message is no longer scheduled")
+	case p.State == stateSending:
+		s.mu.Unlock()
+		return errSending
 	}
-	if err := s.b.SendText(it.ConversationID, it.Text, it.ReplyTo); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	s.removeLocked(id)
+	p.State, p.Error = stateSending, ""
+	it := *p
 	s.saveLocked()
 	s.mu.Unlock()
 	s.changed()
-	return nil
+	return s.deliver(it)
 }
