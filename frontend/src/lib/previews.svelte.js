@@ -5,16 +5,18 @@ import { api } from './api.js'
 export const previews = $state({}) // href -> preview object | null (none)
 const pending = new Set()
 
-export function loadPreview(href) {
+// cid and mid name the message the link is in: Go checks the link-preview setting against its sender.
+export function loadPreview(href, cid, mid) {
   if (!href || href in previews || pending.has(href)) return
   pending.add(href)
-  api.linkPreview(href)
+  api.linkPreview(cid, mid, href)
     .then((p) => { previews[href] = p && (p.title || p.image) ? p : null })
     .catch(() => { previews[href] = null })
     .finally(() => pending.delete(href))
 }
 
-// Links you sent always preview (unless off); otherwise per the setting, like the Mac app.
+// Links you sent always preview (unless off); otherwise per the setting, like the Mac app. Go makes the same
+// check before fetching (previewPermitted in linkpreviews.go).
 export function previewAllowed(mode, m, conv) {
   if (mode === 'off') return false
   if (mode === 'everyone' || m.fromMe) return true

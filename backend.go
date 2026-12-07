@@ -55,7 +55,9 @@ type Backend interface {
 	GetMedia(mediaID, keyB64, mime string) (string, error)
 	SaveMedia(mediaID, keyB64, name string) error
 	Avatar(key string) string
-	LinkPreview(raw string) (*LinkPreview, error)
+	// LinkPreview fetches a card for a link in message msgID of chat cid, if the link-preview setting allows it
+	// for that message's sender (checked here in Go, not only in the page).
+	LinkPreview(cid, msgID, raw string) (*LinkPreview, error)
 	OpenLink(u string)
 	Version() string
 }
@@ -221,7 +223,9 @@ func (m *Messages) GetMedia(mediaID, keyB64, mime string) (string, error) {
 func (m *Messages) SaveMedia(mediaID, keyB64, name string) error {
 	return m.b.SaveMedia(mediaID, keyB64, name)
 }
-func (m *Messages) Avatar(key string) string                     { return m.b.Avatar(key) }
-func (m *Messages) LinkPreview(raw string) (*LinkPreview, error) { return m.b.LinkPreview(raw) }
-func (m *Messages) OpenLink(u string)                            { m.b.OpenLink(u) }
-func (m *Messages) Version() string                              { return m.b.Version() }
+func (m *Messages) Avatar(key string) string { return m.b.Avatar(key) }
+func (m *Messages) LinkPreview(cid, msgID, raw string) (*LinkPreview, error) {
+	return m.b.LinkPreview(cid, msgID, raw)
+}
+func (m *Messages) OpenLink(u string) { m.b.OpenLink(u) }
+func (m *Messages) Version() string   { return m.b.Version() }

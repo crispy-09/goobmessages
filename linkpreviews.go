@@ -5,11 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"goobmessages/internal/linkpreview"
+	"goobmessages/internal/model"
 )
 
 const (
@@ -61,9 +63,51 @@ func previewTarget(raw string) string {
 	return linkpreview.Upgrade(u)
 }
 
-// LinkPreview fetches (once) and returns a link card, or null when the link has none or isn't allowed.
-func (a *App) LinkPreview(raw string) (*LinkPreview, error) {
-	if a.GetPrefs().LinkPreviews == "off" {
+// previewPermitted is the link-preview setting, enforced in Go: the link must be in the message's text, and the
+// message must come from you, from a saved contact (mode "contacts", also the default for an unknown mode), or
+// from anyone (mode "everyone"); "off" allows nothing. The page makes the same choice (previewAllowed in
+// frontend/src/lib/previews.svelte.js) so it doesn't ask; this keeps page script alone from making the app fetch
+// a link it names, or a link a stranger sent.
+func previewPermitted(mode string, m model.Message, conv model.Conversation, raw string) bool {
+	switch mode {
+	case "off":
+		return false
+	case "everyone":
+	default:
+		if !m.FromMe && !m.SenderIsContact && !slices.Contains(conv.ContactIDs, m.ParticipantID) {
+			return false
+		}
+	}
+	return m.ID != "" && !m.Local && linkInText(m.Text, raw)
+}
+
+// linkInText reports whether the link's host appears in the text (the page turns "example.com" into
+// "https://example.com/", so the URL itself needn't be there).
+func linkInText(text, raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return host != "" && strings.Contains(strings.ToLower(text), host)
+}
+
+// findMessage finds the message with the given id in a list.
+func findMessage(list []model.Message, id string) (model.Message, bool) {
+	for _, m := range list {
+		if m.ID == id {
+			return m, true
+		}
+	}
+	return model.Message{}, false
+}
+
+// LinkPreview fetches (once) and returns a link card for a link in a message, or null when the link has none or
+// isn't allowed (previewPermitted).
+func (a *App) LinkPreview(cid, msgID, raw string) (*LinkPreview, error) {
+	conv, _ := a.store.Conversation(cid)
+	msg, ok := findMessage(a.store.Messages(cid), msgID)
+	if !ok || !previewPermitted(a.GetPrefs().LinkPreviews, msg, conv, raw) {
 		return nil, nil
 	}
 	target := previewTarget(raw)

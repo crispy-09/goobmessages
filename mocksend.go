@@ -321,7 +321,21 @@ func (m *Mock) OpenLink(u string) {
 	}
 }
 
-func (m *Mock) LinkPreview(raw string) (*LinkPreview, error) {
+// LinkPreview makes up a card for example.* links, with the real backend's check of the setting (previewPermitted).
+func (m *Mock) LinkPreview(cid, msgID, raw string) (*LinkPreview, error) {
+	m.mu.Lock()
+	mode := m.prefs.LinkPreviews
+	var msg model.Message
+	var conv model.Conversation
+	ok := false
+	if c := m.convs[cid]; c != nil {
+		conv = c.c
+		msg, ok = findMessage(c.msgs, msgID)
+	}
+	m.mu.Unlock()
+	if !ok || !previewPermitted(mode, msg, conv, raw) {
+		return nil, nil
+	}
 	u, err := url.Parse(raw)
 	if err != nil || !strings.Contains(u.Host, "example") {
 		return nil, nil

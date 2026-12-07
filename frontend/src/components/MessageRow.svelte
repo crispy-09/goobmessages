@@ -78,7 +78,7 @@
         {:else if m.local && !m.media?.length}
           <div class="bubble">Attachment</div>
         {/if}
-        {#if link}<LinkCard href={link.href} />{/if}
+        {#if link}<LinkCard href={link.href} cid={m.conversationId} mid={m.id} />{/if}
 
         {#if reactions.length}
           <div class="reactions">

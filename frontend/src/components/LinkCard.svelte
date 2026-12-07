@@ -4,13 +4,13 @@
   import { api } from '../lib/api.js'
   import { previews, loadPreview } from '../lib/previews.svelte.js'
 
-  let { href } = $props()
+  let { href, cid, mid } = $props() // the link, and the chat and message it is in (Go checks the setting against them)
   let el = $state()
   const p = $derived(previews[href])
 
   onMount(() => {
     const io = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) { io.disconnect(); loadPreview(href) }
+      if (entries.some((e) => e.isIntersecting)) { io.disconnect(); loadPreview(href, cid, mid) }
     }, { rootMargin: '600px' })
     io.observe(el)
     return () => io.disconnect()
