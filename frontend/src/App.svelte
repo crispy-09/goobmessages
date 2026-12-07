@@ -1,13 +1,15 @@
 <!--
-  The main window: the conversation list in the sidebar, the open conversation beside it, and over the content, when
-  asked, Settings. Until the phone is paired the content is the pairing screen. Banners (connecting, offline, open
-  elsewhere) sit above the thread. The sidebar's width can be dragged.
+  The main window, framed (GoobKit's AppWindow): the conversation list on the frame as the sidebar, the open
+  conversation in the rounded card beside it, and, when asked, Settings over the card's content. Until the phone is
+  paired the card holds the pairing screen. Banners (connecting, offline, open elsewhere) sit above the thread. The
+  sidebar's width can be dragged. A narrow window shows the list (the whole window, no card) or the conversation or
+  Settings (the card, with Back in a top bar beside the traffic lights).
 -->
 <script>
   import { onMount } from 'svelte'
   import { AppWindow, Toaster, Notice, IconButton, onEscape } from '@goobkit/ui'
   import { Events, System } from '@wailsio/runtime'
-  import SquarePen from '@lucide/svelte/icons/square-pen'
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left'
   import Settings from '@lucide/svelte/icons/settings'
   import ConversationList from './components/ConversationList.svelte'
   import Thread from './components/Thread.svelte'
@@ -35,7 +37,7 @@
   // A narrow window shows the list or the conversation, not both (the list's width is the whole window).
   let innerWidth = $state(1200)
   const narrow = $derived(innerWidth < 720)
-  const single = $derived(narrow && ready && !!ui.selectedId && !settingsOpen)
+  const single = $derived(narrow && ready && (!!ui.selectedId || settingsOpen))
 
   onMount(() => { init() })
 
@@ -46,6 +48,7 @@
   Events.On('navigate', (e) => {
     const what = Array.isArray(e.data) ? e.data[0] : e.data
     if (what === 'settings') openSettings()
+    else if (typeof what === 'string' && what.startsWith('settings:')) openSettings(what.slice(9))
     else if (what === 'new') newOpen = true
     else if (typeof what === 'string' && what.startsWith('chat:')) { settingsOpen = false; select(what.slice(5)) }
   })
@@ -104,12 +107,16 @@
 <svelte:window onkeydown={keys} bind:innerWidth />
 
 <svelte:boundary onerror={(e) => console.error('UI error', e)}>
-  <AppWindow sidebarWidth={!ready ? 260 : narrow ? (single ? 0 : innerWidth) : width}>
+  <AppWindow sidebarWidth={!ready ? 260 : narrow ? (single ? 0 : innerWidth) : width} toolbar={single ? backBar : undefined}>
     {#snippet sidebar()}
       {#if single}
-        <!-- the conversation has the whole window; Back returns to the list -->
+        <!-- the conversation has the whole window; Back (in the top bar) returns to the list -->
       {:else if ready}
-        <ConversationList bind:this={list} bind:search bind:query bind:jump onnew={() => (newOpen = true)} onsettings={() => (settingsOpen ? (settingsOpen = false) : openSettings())} />
+        <div class="side" class:solo={narrow}>
+          <ConversationList bind:this={list} bind:search bind:query bind:jump onnew={() => (newOpen = true)} onsettings={() => (settingsOpen ? (settingsOpen = false) : openSettings())} />
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (a focusable separator: arrow keys resize) -->
+          {#if !narrow}<div class="resizer" role="separator" aria-orientation="vertical" aria-label="Resize the conversation list" tabindex="0" onpointerdown={startResize} onkeydown={resizeKey}></div>{/if}
+        </div>
       {:else}
         <header class="plain gk-drag">
           <h1>Messages</h1>
@@ -121,8 +128,6 @@
 
     <div class="stage">
       {#if ready}
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (a focusable separator: arrow keys resize) -->
-        {#if !narrow}<div class="resizer" role="separator" aria-orientation="vertical" aria-label="Resize the conversation list" tabindex="0" onpointerdown={startResize} onkeydown={resizeKey}></div>{/if}
         <div class="thread">
           {#if phase === 'connecting'}
             <div class="banner"><Notice tone="info">Connecting to your phone…</Notice></div>
@@ -131,7 +136,7 @@
           {:else if ui.status.banner}
             <div class="banner"><Notice tone="warning">{ui.status.banner}</Notice></div>
           {/if}
-          <Thread bind:this={thread} bind:jump onnew={() => (newOpen = true)} onback={single ? () => select('') : null} />
+          <Thread bind:this={thread} bind:jump onnew={() => (newOpen = true)} />
         </div>
       {:else if phase === 'login'}
         <PairingView />
@@ -141,6 +146,10 @@
       {#if settingsOpen}<SettingsView bind:pane={settingsPane} onshortcuts={() => (shortcutsOpen = true)} onclose={() => (settingsOpen = false)} />{/if}
     </div>
   </AppWindow>
+
+  {#snippet backBar()}
+    <IconButton icon={ChevronLeft} label={settingsOpen ? 'Close settings' : 'Back to conversations'} onclick={() => (settingsOpen ? (settingsOpen = false) : select(''))} />
+  {/snippet}
 
   {#snippet failed(error, reset)}
     <div class="loading">
@@ -162,8 +171,11 @@
   .stage { position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0; }
   .thread { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .banner { flex: none; padding: var(--space-4) var(--space-5) 0; }
-  :global(html[data-titlebar='inset']) .banner { padding-top: var(--space-4); }
-  .resizer { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 5; outline: none; }
+  .side { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  /* A narrow window's list is the whole window: the card (and its frame around it) steps aside. */
+  :global(.gk-window.framed:has(.side.solo) > .main) { display: none; }
+  /* The sidebar's edge, between the list and the card: dragged (or arrow keys) to resize. */
+  .resizer { position: absolute; right: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 5; outline: none; --wails-draggable: no-drag; }
   .resizer:hover, .resizer:focus-visible { background: linear-gradient(to right, transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px); }
   .plain { display: flex; align-items: center; padding: var(--space-2) var(--space-4) var(--space-3) var(--space-6); }
   .plain h1 { margin: 0; font-size: var(--text-2xl); font-weight: var(--weight-semibold); }

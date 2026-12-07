@@ -91,10 +91,12 @@
 {#if conv && canReply}<Composer {conv} compact />{/if}
 
 <style>
-  .head { display: flex; align-items: center; gap: var(--space-2); flex: none; padding: var(--space-3) var(--space-4); border-bottom: 0.5px solid var(--separator); }
+  .head { display: flex; align-items: center; gap: var(--space-2); flex: none; padding: var(--space-4) var(--space-4) var(--space-3); }
   .who { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-3); }
   .name { font-weight: var(--weight-semibold); font-size: var(--text-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .body { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+  /* no line under the header on the frame: the messages fade out as they scroll up to it */
+  .body :global(.dl-scroll) { mask-image: linear-gradient(to bottom, transparent, #000 var(--space-5)); }
   .note { color: var(--text-2); text-align: center; margin: var(--space-8) var(--space-6) 0; font-size: var(--text-sm); }
   .loading { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: var(--space-3); padding: var(--space-5); }
   .bar { display: flex; }

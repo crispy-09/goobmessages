@@ -1,6 +1,7 @@
 <!--
-  Settings as a full view over the content (Cmd+,): its panes listed on the left, the chosen pane on the right.
-  Escape closes it. In narrow windows the list shows icons only.
+  Settings as a full view over the card's content (Cmd+,): its panes listed on the left, the chosen pane on the right,
+  both on the card (the panes' groups take --card-group). Escape closes it. In narrow windows the list shows icons
+  only.
 -->
 <script>
   import { SidebarItem, IconButton, tooltip } from '@goobkit/ui'
@@ -57,14 +58,12 @@
 </section>
 
 <style>
-  .settings { position: absolute; inset: 0; z-index: 10; display: flex; background: var(--surface); container: settings / inline-size; }
-  .list { width: 200px; flex: none; display: flex; flex-direction: column; gap: 1px; padding: var(--space-7) var(--space-4) var(--space-6); border-right: 0.5px solid var(--separator); background: var(--surface); }
-  :global(html[data-titlebar='inset']) .list { padding-top: 52px; }
+  .settings { position: absolute; inset: 0; z-index: 10; display: flex; background: var(--bg); container: settings / inline-size; }
+  .list { width: 200px; flex: none; display: flex; flex-direction: column; gap: 1px; padding: var(--space-7) var(--space-4) var(--space-6); }
   .item { display: block; flex: none; }
   .grow { flex: 1; min-height: var(--space-6); }
   .pane { flex: 1; min-width: 0; min-height: 0; position: relative; }
-  .close { position: absolute; top: var(--space-5); right: var(--space-6); z-index: 2; }
-  :global(html[data-titlebar='inset']) .close { top: var(--space-4); }
+  .close { position: absolute; top: var(--space-5); right: var(--space-5); z-index: 2; }
   @container settings (max-width: 640px) {
     .list { width: 56px; padding-left: var(--space-3); padding-right: var(--space-3); }
     .list :global(.gk-sidebar-item) { justify-content: center; padding: 0; }

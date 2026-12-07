@@ -139,7 +139,14 @@
 
 <style>
   :global(html[data-surface='panel']), :global(html[data-surface='panel'] body) { background: transparent; }
-  .panel { height: 100vh; display: flex; flex-direction: column; background: var(--bg); }
+  /* GoobKit's panel: the framed window's language at popover size. The window is transparent with native rounded
+     corners (12 pt) and shadow; the page paints the frame's colour with the card's thin outline along those corners.
+     No card inside: the panel is one surface, and what is drawn "on the background" (bubbles, chips) meets it. */
+  .panel {
+    --bg: var(--frame);
+    height: 100vh; display: flex; flex-direction: column; background: var(--bg);
+    border-radius: 12px; box-shadow: inset 0 0 0 1px var(--card-border); overflow: hidden;
+  }
   header { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-4) var(--space-4) var(--space-3) var(--space-6); }
   .title { flex: 1; font-weight: var(--weight-semibold); font-size: var(--text-lg); display: flex; align-items: baseline; gap: var(--space-3); }
   .count { font-size: var(--text-sm); font-weight: var(--weight-regular); color: var(--text-2); }

@@ -102,9 +102,17 @@ func (m *Mock) Start(ctx context.Context) {
 	m.notif.Start(ctx)
 	m.notif.OnResponse(m.onNotification)
 	go func() { time.Sleep(300 * time.Millisecond); m.emitStatus() }()
-	// GOOBMESSAGES_MOCK_OPEN=<conversation id>: the main window opens at that chat (for screenshots and checks).
+	// GOOBMESSAGES_MOCK_OPEN=<conversation id>: the main window opens at that chat (for screenshots and checks);
+	// =settings or settings:<pane> (account, messages, notifications, appearance, general) opens Settings instead.
 	if cid := os.Getenv("GOOBMESSAGES_MOCK_OPEN"); cid != "" {
-		go func() { time.Sleep(2 * time.Second); emit("open-conversation", cid) }()
+		go func() {
+			time.Sleep(2 * time.Second)
+			if cid == "settings" || strings.HasPrefix(cid, "settings:") {
+				emit("navigate", cid)
+				return
+			}
+			emit("open-conversation", cid)
+		}()
 	}
 	if m.hooks.Key != nil {
 		m.hooks.Key(mockKey(), false)

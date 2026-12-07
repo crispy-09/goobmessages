@@ -1,5 +1,5 @@
 <!--
-  The sidebar: the title with "New message", the search field, a filter (Inbox, Unread, Archived), and the
+  The sidebar, on the window's frame: the title with "New message", the search field, a filter (Inbox, Unread, Archived), and the
   conversations in a virtual list (fixed row height, so thousands scroll as smoothly as ten). Search matches names,
   numbers, the last message and the messages of the chats already loaded. ↑/↓ move through the list.
 -->
@@ -30,7 +30,7 @@
   let { onnew, onsettings, search = $bindable(null), query = $bindable(''), jump = $bindable(null) } = $props()
 
   let filter = $state('inbox') // inbox | unread | archived
-  const ROW = $derived(settings.compactList ? 52 : 66)
+  const ROW = $derived(settings.compactList ? 54 : 72)
 
   const unreadCount = $derived(ui.conversations.reduce((n, c) => n + (c.unread && !c.archived ? 1 : 0), 0))
 
@@ -178,7 +178,7 @@
               onclick={() => open(r)}
               oncontextmenu={(e) => context(e, c)}
             >
-              {#snippet leading()}<Avatar conv={c} size={settings.compactList ? 34 : 42} />{/snippet}
+              {#snippet leading()}<Avatar conv={c} size={settings.compactList ? 34 : 44} />{/snippet}
               {#snippet trailing()}
                 <span class="marks">
                   {#if c.pinned}<Pin size={13} strokeWidth={2} aria-label="Pinned" />{/if}
@@ -226,6 +226,6 @@
   .slot { padding: 1px 0; box-sizing: border-box; }
   .slot :global(.gk-list-row) { height: 100%; }
   .marks { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); width: 14px; color: inherit; opacity: 0.65; }
-  .count { padding: var(--space-3) var(--space-6); font-size: var(--text-sm); color: var(--text-2); border-top: 0.5px solid var(--separator); }
+  .count { padding: var(--space-3) var(--space-6) var(--space-4); font-size: var(--text-sm); color: var(--text-2); }
   .warn { margin: 0; color: var(--text-2); line-height: var(--leading); }
 </style>

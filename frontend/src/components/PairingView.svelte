@@ -94,6 +94,6 @@
   .mark { width: 20px; height: 20px; border-radius: var(--radius-full); display: grid; place-items: center; font-size: var(--text-xs); border: 1px solid var(--separator); flex: none; }
   .now .mark { border-color: var(--accent); color: var(--accent-text); }
   .done .mark { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-  .emoji { width: 140px; height: 140px; border-radius: var(--radius-xl); background: var(--surface); display: grid; place-items: center; font-size: 84px; line-height: 1; border: 0.5px solid var(--separator); }
+  .emoji { width: 140px; height: 140px; border-radius: var(--radius-xl); background: var(--card-group, var(--surface)); display: grid; place-items: center; font-size: 84px; line-height: 1; border: 0.5px solid var(--separator); }
   .emoji img { width: 92px; height: 92px; }
 </style>
