@@ -130,6 +130,18 @@ func main() {
 	})
 	setMainWindow(mw)
 	tray = setupTray(app, mw, settings, msgSvc.setPanelShown)
+
+	// The Dock icon (macOS; General > "Show in the Dock", on by default). Off: the app lives in the menu bar and is
+	// in the Dock only while its window is open. Without the menu bar icon the Dock icon stays, or there would be
+	// no way back to the app.
+	dockIcon = func(windowOpen bool) {
+		setDockIcon(windowOpen || settings.Bool("dock", true) || !tray.Visible())
+	}
+	app.Event.On("settings:changed", func(e *application.CustomEvent) {
+		if ch, ok := e.Data.(map[string]any); ok && (ch["key"] == "dock" || ch["key"] == "tray") {
+			dockIcon(mw.IsVisible())
+		}
+	})
 	rememberSize(mw, settings)
 
 	// Files dropped on the window go to the page, which knows which chat is open.
@@ -165,6 +177,7 @@ func main() {
 	}
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		running.Store(true)
+		dockIcon(!startHidden)
 		badge(lastUnread.get())
 		// GOOBMESSAGES_MOCK_PANEL=<conversation id>: the mock opens the menu bar panel at that chat (for checks);
 		// with GOOBMESSAGES_MOCK_PANEL_TYPE=<text> it also types that text and Return there (mockprobe_darwin.go).
@@ -195,6 +208,7 @@ func main() {
 		e.Cancel()
 		if backend.GetPrefs().KeepRunning {
 			mw.Hide()
+			dockIcon(false)
 		} else {
 			app.Quit()
 		}
@@ -262,11 +276,15 @@ func rememberSize(w *application.WebviewWindow, settings *Settings) {
 	})
 }
 
+// dockIcon sets the Dock icon for the main window being open or not (set in main once the tray exists).
+var dockIcon = func(windowOpen bool) {}
+
 // showMain brings the main window forward from wherever it is (hidden, minimised, behind other windows).
 func showMain(w *application.WebviewWindow) {
 	if w == nil {
 		return
 	}
+	dockIcon(true)
 	application.InvokeAsync(func() {
 		if w.IsMinimised() {
 			w.UnMinimise()

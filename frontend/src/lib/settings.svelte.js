@@ -7,6 +7,7 @@ import { Settings } from '../../bindings/goobmessages/index.js'
 
 export const defaults = {
   tray: true, // show the menu bar / tray icon
+  dock: true, // macOS: the Dock icon; off = menu bar only, in the Dock while the window is open
   panelReply: true, // a quick-reply box in the menu bar panel
   panelChat: true, // a chat clicked in the menu bar panel opens in the panel (off: in the main window)
   trayCount: true, // the unread count beside the menu bar icon

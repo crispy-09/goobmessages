@@ -37,6 +37,7 @@
     <SettingsRow title={mac ? 'Show in the menu bar' : 'Show in the tray'}>
       <Switch checked={settings.tray} onchange={(on) => setSetting('tray', on)} />
     </SettingsRow>
+    {#if mac}<SettingsRow title="Show in the Dock" description="Off: GoobMessages lives in the menu bar, and is in the Dock only while its window is open. The unread badge on the Dock icon then shows only while the window is open."><Switch checked={settings.dock} disabled={!settings.tray} onchange={(on) => setSetting('dock', on)} /></SettingsRow>{/if}
     {#if mac}<SettingsRow title="Open chats in the panel"><Switch checked={settings.panelChat} disabled={!settings.tray} onchange={(on) => setSetting('panelChat', on)} /></SettingsRow>{/if}
     {#if mac}<SettingsRow title="Quick reply in the panel"><Switch checked={settings.panelReply} disabled={!settings.tray} onchange={(on) => setSetting('panelReply', on)} /></SettingsRow>{/if}
   </SettingsGroup>
