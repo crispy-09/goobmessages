@@ -13,3 +13,6 @@ build/darwin/goob.entitlements
 
 # a plain "go build" at the top writes this
 /goobmessages
+
+# The owner's working notes for coding assistants: local only.
+CLAUDE.md
