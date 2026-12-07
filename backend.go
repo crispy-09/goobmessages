@@ -2,8 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"path/filepath"
+	"strings"
 	"sync"
+	"time"
+	"unicode"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -85,6 +90,52 @@ type Messages struct {
 	mainFocus  bool
 	panelView  string
 	panelShown bool
+
+	// Files the Go side handed to the page (dropped on the window), each until it expires or is sent: SendFiles
+	// sends only these, so page script alone can't name an arbitrary file to read and send.
+	grantMu sync.Mutex
+	granted map[string]time.Time
+}
+
+// fileGrantTTL is how long a dropped file stays sendable.
+const fileGrantTTL = 2 * time.Minute
+
+// grantFiles remembers paths the native side handed to the page (the window's drop handler).
+func (m *Messages) grantFiles(paths []string) {
+	m.grantMu.Lock()
+	defer m.grantMu.Unlock()
+	now := time.Now()
+	if m.granted == nil {
+		m.granted = map[string]time.Time{}
+	}
+	for p, until := range m.granted {
+		if now.After(until) {
+			delete(m.granted, p)
+		}
+	}
+	for _, p := range paths {
+		if p != "" {
+			m.granted[filepath.Clean(p)] = now.Add(fileGrantTTL)
+		}
+	}
+}
+
+// takeGranted checks that every path was granted and hasn't expired, and uses the grants up. One path that wasn't
+// granted refuses the lot, and nothing is used up then.
+func (m *Messages) takeGranted(paths []string) error {
+	m.grantMu.Lock()
+	defer m.grantMu.Unlock()
+	now := time.Now()
+	for _, p := range paths {
+		until, ok := m.granted[filepath.Clean(p)]
+		if !ok || now.After(until) {
+			return errors.New("that file wasn't dropped on the window (drop it again, or use the attach button)")
+		}
+	}
+	for _, p := range paths {
+		delete(m.granted, filepath.Clean(p))
+	}
+	return nil
 }
 
 func newMessages(b Backend, dir string) *Messages {
@@ -180,7 +231,45 @@ func (m *Messages) OpenConversation(cid string) ([]model.Message, error) {
 func (m *Messages) LoadOlder(cid string) (bool, error) { return m.b.LoadOlder(cid) }
 func (m *Messages) MarkRead(cid string)                { m.b.MarkRead(cid) }
 func (m *Messages) StartConversation(numbers []string) (string, error) {
+	if err := checkRecipients(numbers); err != nil {
+		return "", err
+	}
 	return m.b.StartConversation(numbers)
+}
+
+// maxRecipients bounds a new chat's recipients (more than any group the phone makes).
+const maxRecipients = 150
+
+// checkRecipients refuses recipient lists that can't come from the new-chat sheet: too many entries, or entries
+// that aren't a phone number (digits, with + - ( ) . and spaces; at least three digits) or an address with an @.
+func checkRecipients(numbers []string) error {
+	if len(numbers) > maxRecipients {
+		return errors.New("too many recipients")
+	}
+	for _, n := range numbers {
+		n = strings.TrimSpace(n)
+		if n == "" {
+			continue
+		}
+		if len(n) > 100 {
+			return errors.New("a recipient is too long")
+		}
+		digits, ok := 0, true
+		for _, r := range n {
+			switch {
+			case r >= '0' && r <= '9':
+				digits++
+			case strings.ContainsRune("+-(). ", r):
+			case strings.Contains(n, "@") && !unicode.IsSpace(r) && !unicode.IsControl(r):
+			default:
+				ok = false
+			}
+		}
+		if !ok || (digits < 3 && !strings.Contains(n, "@")) {
+			return errors.New("that isn't a phone number")
+		}
+	}
+	return nil
 }
 func (m *Messages) SetTyping(cid string) { m.b.SetTyping(cid) }
 func (m *Messages) SetArchived(cid string, archived bool) error {
@@ -202,14 +291,25 @@ func (m *Messages) BlockConversation(cid string, report bool) error {
 	m.sched.cancelConversation(cid)
 	return nil
 }
-func (m *Messages) Contacts() ([]Contact, error)               { return m.b.Contacts() }
-func (m *Messages) HideAlerts(cid string, hide bool)           { m.b.HideAlerts(cid, hide) }
-func (m *Messages) SetPinned(cid string, pinned bool) error    { return m.b.SetPinned(cid, pinned) }
-func (m *Messages) GetPrefs() storage.Prefs                    { return m.b.GetPrefs() }
-func (m *Messages) SetPrefs(p storage.Prefs) error             { return m.b.SetPrefs(p) }
-func (m *Messages) SendText(cid, text, replyTo string) error   { return m.b.SendText(cid, text, replyTo) }
-func (m *Messages) PickAndSendFiles(cid string) error          { return m.b.PickAndSendFiles(cid) }
-func (m *Messages) SendFiles(cid string, paths []string) error { return m.b.SendFiles(cid, paths) }
+func (m *Messages) Contacts() ([]Contact, error)             { return m.b.Contacts() }
+func (m *Messages) HideAlerts(cid string, hide bool)         { m.b.HideAlerts(cid, hide) }
+func (m *Messages) SetPinned(cid string, pinned bool) error  { return m.b.SetPinned(cid, pinned) }
+func (m *Messages) GetPrefs() storage.Prefs                  { return m.b.GetPrefs() }
+func (m *Messages) SetPrefs(p storage.Prefs) error           { return m.b.SetPrefs(p) }
+func (m *Messages) SendText(cid, text, replyTo string) error { return m.b.SendText(cid, text, replyTo) }
+func (m *Messages) PickAndSendFiles(cid string) error        { return m.b.PickAndSendFiles(cid) }
+
+// SendFiles sends files the page got from the window's drop handler (and only those: takeGranted).
+func (m *Messages) SendFiles(cid string, paths []string) error {
+	if len(paths) == 0 {
+		return nil
+	}
+	if err := m.takeGranted(paths); err != nil {
+		return err
+	}
+	return m.b.SendFiles(cid, paths)
+}
+
 func (m *Messages) SendFileData(cid, name, mime, b64 string) error {
 	return m.b.SendFileData(cid, name, mime, b64)
 }

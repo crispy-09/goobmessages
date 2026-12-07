@@ -133,8 +133,11 @@ func main() {
 	rememberSize(mw, settings)
 
 	// Files dropped on the window go to the page, which knows which chat is open.
+	// They are remembered for a short while: SendFiles sends only files that came this way.
 	mw.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
-		app.Event.Emit("files:dropped", e.Context().DroppedFiles())
+		files := e.Context().DroppedFiles()
+		msgSvc.grantFiles(files)
+		app.Event.Emit("files:dropped", files)
 	})
 
 	// The unread count: window title, menu bar label, and the dock badge.
