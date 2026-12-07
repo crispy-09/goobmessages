@@ -216,7 +216,13 @@
 
 <style>
   .list { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-  .head { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-4) var(--space-3) var(--space-6); }
+  /* The buttons share the row of the window's buttons on macOS (the kit leaves --gk-titlebar of room above the
+     sidebar; elsewhere it is 0 and this is an ordinary row). */
+  .head {
+    position: relative; box-sizing: border-box; display: flex; align-items: center; gap: var(--space-1);
+    margin: calc(-1 * var(--gk-titlebar, 0px)) 0 var(--space-2); min-height: var(--gk-titlebar, 0px);
+    padding: var(--space-2) var(--space-4) 0 var(--space-6);  /* the top: level with the window's buttons */
+  }
   .grow { flex: 1; }
   .tools { display: flex; flex-direction: column; gap: var(--space-4); padding: 0 var(--space-5) var(--space-4); }
   /* The filter spans the list's width, so its three choices share it evenly. */
