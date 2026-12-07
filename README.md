@@ -1,27 +1,70 @@
 # GoobMessages
 
-## In short
-
 GoobMessages is a desktop client for Google Messages (SMS and RCS) on macOS, Windows and Linux: it pairs with the Google Messages app on your Android phone the way messages.google.com does, and shows your chats in a native-feeling window (Go behind a [Wails v3](https://v3.wails.io) shell, Svelte UI). The phone stays the source of truth. It is one person's project, part of a small suite of apps (GoobKit, GoobMusic, GoobLink), not a finished product.
 
-**Unofficial.** GoobMessages talks to Google Messages through an **unofficial, reverse-engineered protocol**, using mautrix-gmessages' `libgm`. It is **not affiliated with or endorsed by Google**. Google can change that protocol at any time, so the app **may stop working**, and using it **may conflict with Google's terms of service**. Use it only with your own account. Licence AGPL-3.0; provenance in `NOTICE.md`.
+**Unofficial.** GoobMessages talks to Google Messages through an **unofficial, reverse-engineered protocol**, using mautrix-gmessages' `libgm`. It is **not affiliated with or endorsed by Google**. Google can change that protocol at any time, so the app **may stop working**, and using it **may conflict with Google's terms of service**. Use it only with your own account. Licence AGPL-3.0; provenance in `NOTICE.md`. Reporting a security problem: `SECURITY.md`.
+
+## Status
 
 **Where it was tested:** macOS (packaged and signed, run against the built-in mock backend); Linux (Arch, Hyprland) built and only the pairing screen opened, with the mock. The real path (Google sign-in, pairing, sending and receiving) has not been verified in this codebase; **Windows has never been run** (it cross-compiles). Details under *What was checked*.
 
-**Build and run from a fresh clone.** You need Go 1.26+, Node/npm, the Wails CLI v3.1.0 and **GoobKit checked out as a sibling folder** (`../GoobKit`, which provides the UI package); on Linux also GTK 3 and WebKitGTK (see *Build*):
+## Install
+
+There are **no binary releases and no automatic or in-app updater**: builds aren't notarised. You install and update from source with the scripts in `scripts/`, which build a production copy on your machine (a release build: it always runs the real backend, never the mock).
+
+GoobMessages needs **GoobKit next to it, in a folder named exactly `GoobKit`** (the case matters on Linux):
+
+```
+git clone https://github.com/crispy-09/goobkit.git GoobKit
+git clone https://github.com/crispy-09/goobmessages.git GoobMessages
+cd GoobMessages
+scripts/install.sh            # --help for the options
+```
+
+If `../GoobKit` is missing, `install.sh` offers to clone it (`--yes` doesn't ask). It first checks what the build needs and says exactly what is missing and how to get it: Go 1.26+, Node.js 20.19+ or 22.12+ with npm and the Wails CLI v3.1.0 (`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`; on Linux with `-tags gtk3`); on macOS the Xcode command line tools; on Linux a C compiler, pkg-config and the GTK 3 and WebKitGTK 4.1 development packages (Debian/Ubuntu: `build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev`; Arch: `gcc pkgconf gtk3 webkit2gtk-4.1`; Fedora: `gcc pkgconf-pkg-config gtk3-devel webkit2gtk4.1-devel`). Nothing is installed with sudo.
+
+- **macOS**: `wails3 package`, then the app goes to `~/Applications/GoobMessages.app` (`--system`: `/Applications`; `--prefix <folder>`: that folder). It is **signed ad hoc** unless `GOOBMESSAGES_SIGN_ID` names a code-signing identity of yours, in which case `scripts/sign-macos.sh` signs it (see *Build*). An ad hoc build's identity changes with every build, so after each rebuild or update macOS asks again whether GoobMessages may read its session and cache key in the keychain (choose Always Allow), and it keeps the suite theme in `~/Library/Application Support/Goob/config/` rather than the App Group folder that team-signed Goob apps share. Built on your Mac, it opens there without a Gatekeeper prompt; don't copy it to another Mac.
+- **Linux** (untested: the script's Linux path has not been run): `wails3 build EXTRA_TAGS=gtk3,webkit2_41`, then the program goes to `~/.local/opt/goob/goobmessages`, a launcher to `~/.local/share/applications/goobmessages.desktop` and the icon to `~/.local/share/icons/hicolor/512x512/apps/goobmessages.png` (`--prefix <dir>` instead of `~/.local`). The session is kept in an owner-only file there; the cache key in the Secret Service keyring.
+- **Windows** (untested; nobody has run GoobMessages on Windows): no script. By hand: install Go, Node.js and the Wails CLI as above; put GoobKit and GoobMessages side by side; run `npm ci` in `GoobKit` and in `GoobMessages\frontend`; then `wails3 build` in `GoobMessages` makes `bin\goobmessages.exe`. The window needs the WebView2 runtime (part of current Windows).
+
+`install.sh` refuses to replace a copy that is running (quit it first; it never stops it for you) and remembers its options in `.install-options` for updates.
+
+## Update
+
+```
+scripts/update.sh
+```
+
+It runs `git pull --ff-only` here and in `../GoobKit` (refusing, with the reason, when either has local changes or has diverged from its remote), then `install.sh` again with the options of the last install. Quit GoobMessages first, and open it again afterwards. If the last install was signed with `GOOBMESSAGES_SIGN_ID`, set it again for the update.
+
+## Uninstall
+
+```
+scripts/install.sh --uninstall          # with the same --prefix / --system, or the remembered ones
+```
+
+It removes only what it installed (the app; on Linux the program, launcher and icon) and lists what it keeps: settings and Send Later items (`~/Library/Application Support/GoobMessages/`, or `~/.config/GoobMessages/` on Linux, where the session file lives too), the message cache (`~/Library/Caches/GoobMessages/`, `~/.cache/GoobMessages/`), the session and cache key in the keychain (items named `dev.goob.messages`) and the suite theme shared with the other Goob apps. To end the pairing too, use *Unpair* in Settings > Account before uninstalling (it also deletes the saved session and the cached messages), or remove the computer on the phone. Turn off *Open at login* (Settings > General) first, or remove the login item afterwards.
+
+## Building for development
+
+You need the same tools as for *Install*, and GoobKit as a sibling folder (`../GoobKit`, which provides the UI package):
 
 ```
 # GoobKit and GoobMessages side by side in one folder
-(cd GoobKit && npm install)
+(cd GoobKit && npm ci)
 cd GoobMessages
 go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0    # on Linux: go install -tags gtk3 ...
-(cd frontend && npm install)
+(cd frontend && npm ci)
 go test -tags goobdev ./...
 wails3 build DEV=true                                          # Linux with WebKitGTK 4.1: add EXTRA_TAGS=gtk3,webkit2_41
 GOOBMESSAGES_BACKEND=mock GOOBMESSAGES_NO_NOTIFY=1 bin/goobmessages   # made-up chats, no account, nothing sent anywhere
 ```
 
-Without `GOOBMESSAGES_BACKEND=mock` (or with a release build, `wails3 build`/`wails3 package`), it shows the pairing screen for your own account.
+Without `GOOBMESSAGES_BACKEND=mock` (or with a release build, `wails3 build`/`wails3 package`), it shows the pairing screen for your own account. Develop and test with the mock, never a real account. More under *Build* and *Testing without an account*; the rules for contributors are in `CONTRIBUTING.md` and `AGENTS.md`.
+
+## Licence
+
+GoobMessages is licensed under the **GNU AGPL v3** (`LICENSE`), because it builds on mautrix-gmessages' libgm (AGPL-3.0-or-later) and on the author's earlier AGPL client; `NOTICE.md` says what comes from where and what the licence asks of anyone who passes a build on (the complete source for that build). Contributions are accepted under the same licence. Dependencies and their licences: `THIRD_PARTY.md`. GoobKit, which it builds with, is MIT.
 
 ## About
 
