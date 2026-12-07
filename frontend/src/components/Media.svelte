@@ -53,7 +53,9 @@
     if (!media.id || loading || url) return
     loading = true
     try {
-      if (!full && media.thumbId) thumb = await api.getMedia(media.thumbId, media.thumbKey, 'image/jpeg')
+      // Scrolled into view (not full): only the still. A video without one stays a play button; fetching the video
+      // itself here would start it playing unasked.
+      if (!full) { if (media.thumbId) thumb = await api.getMedia(media.thumbId, media.thumbKey, 'image/jpeg') }
       else url = await playableUrl(await api.getMedia(media.id, media.key, media.mime))
     } catch {
       failed = true
