@@ -221,6 +221,9 @@
   h1 { margin: 0; font-size: var(--text-2xl); font-weight: var(--weight-semibold); }
   .grow { flex: 1; }
   .tools { display: flex; flex-direction: column; gap: var(--space-4); padding: 0 var(--space-5) var(--space-4); }
+  /* The filter spans the list's width, so its three choices share it evenly. */
+  .tools :global(.gk-segmented) { display: flex; }
+  .tools :global(.gk-segmented button) { flex: 1; }
   .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-4); outline: none; display: flex; flex-direction: column; }
   .scroll:focus-visible { box-shadow: inset var(--focus-ring); }
   .slot { padding: 1px 0; box-sizing: border-box; }
