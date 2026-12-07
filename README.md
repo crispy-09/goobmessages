@@ -10,7 +10,15 @@ GoobMessages is a desktop client for Google Messages (SMS and RCS) on macOS, Win
 
 ## Install
 
-There are **no binary releases and no automatic or in-app updater**: builds aren't notarised. You install and update from source with the scripts in `scripts/`, which build a production copy on your machine (a release build: it always runs the real backend, never the mock).
+**The short way: one command that builds and installs, and updates when you run it again.**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/crispy-09/goobmessages/master/scripts/get.sh | sh
+```
+
+It keeps the source in `~/.local/share/goob/src` (GoobMessages and GoobKit side by side), builds, and installs as `scripts/install.sh` does. Run again, it fetches what is new and rebuilds only if something changed; options go after `sh -s --` (for example `| sh -s -- --system`) and are remembered. From a checkout, `scripts/get.sh` does the same with that checkout. It still needs the build tools listed below, and tells you which are missing.
+
+The same steps by hand: There are **no binary releases and no automatic or in-app updater**: builds aren't notarised. You install and update from source with the scripts in `scripts/`, which build a production copy on your machine (a release build: it always runs the real backend, never the mock).
 
 GoobMessages needs **GoobKit next to it, in a folder named exactly `GoobKit`** (the case matters on Linux):
 
