@@ -229,6 +229,9 @@
   .tools :global(.gk-segmented) { display: flex; }
   .tools :global(.gk-segmented button) { flex: 1; }
   .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-4); outline: none; display: flex; flex-direction: column; }
+  /* The scroll area is a flex column (to centre the empty states), and a flex item may shrink: the list must keep
+     its full height or there is nothing to scroll. */
+  .scroll :global(.virtual) { flex: none; }
   .scroll:focus-visible { box-shadow: inset var(--focus-ring); }
   .slot { padding: 1px 0; box-sizing: border-box; }
   .slot :global(.gk-list-row) { height: 100%; }
