@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -85,5 +87,27 @@ func TestParseCookieLines(t *testing.T) {
 	}
 	if !isMessagesURL("https://messages.google.com/web/conversations") || isMessagesURL("https://messages.google.com.evil.net/") {
 		t.Error("isMessagesURL wrong")
+	}
+}
+
+// Saved attachments are owner-only, also when they replace a file that was readable by others.
+func TestWriteSavedFileIsOwnerOnly(t *testing.T) {
+	dir := t.TempDir()
+	fresh := filepath.Join(dir, "fresh.jpg")
+	old := filepath.Join(dir, "old.jpg")
+	if err := os.WriteFile(old, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{fresh, old} {
+		if err := writeSavedFile(p, []byte("data")); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Errorf("%s: mode %v", filepath.Base(p), info.Mode().Perm())
+		}
 	}
 }

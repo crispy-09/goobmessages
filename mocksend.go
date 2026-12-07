@@ -13,7 +13,6 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -292,7 +291,7 @@ func (m *Mock) SaveMedia(mediaID, keyB64, name string) error {
 		return err
 	}
 	data, _ := mockBytes(mediaID)
-	return os.WriteFile(path, data, 0o644)
+	return writeSavedFile(path, data)
 }
 
 func (m *Mock) Avatar(key string) string {

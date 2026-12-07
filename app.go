@@ -1337,7 +1337,7 @@ func (a *App) SaveMedia(mediaID, keyB64, name string) error {
 	if err != nil || path == "" {
 		return err
 	}
-	return os.WriteFile(path, data, 0o644)
+	return writeSavedFile(path, data)
 }
 
 // OpenLink opens a link from a message in the default browser, only for allow-listed schemes.

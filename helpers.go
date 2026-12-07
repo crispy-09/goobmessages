@@ -7,6 +7,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -253,6 +254,16 @@ func detectMime(name string, data []byte) string {
 		m = m[:i]
 	}
 	return m
+}
+
+// writeSavedFile writes a saved attachment owner-only (0600): attachments are private messages, and other users of
+// the computer shouldn't be able to read them from the folder they were saved to. A file that already exists
+// (the user chose to replace it) is made owner-only as well.
+func writeSavedFile(path string, data []byte) error {
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o600)
 }
 
 // sanitizeFilename makes a sender-controlled name safe to use as a default save name: no path separators,
