@@ -57,6 +57,11 @@ func setupTray(app *application.App, mainWindow *application.WebviewWindow, sett
 		t.tray.SetIcon(trayIcon)
 		t.tray.OnClick(func() { showMain(mainWindow) })
 	}
+	if runtime.GOOS == "linux" {
+		// The item's id and title (Wails would call it "Wails"); trays list and remember items by them. Not on
+		// macOS, where a label is drawn beside the icon (the unread count).
+		t.tray.SetLabel(appName)
+	}
 
 	// The panel asks for the main window (optionally at a pane) with this event.
 	app.Event.On("panel:open-main", func(e *application.CustomEvent) {
@@ -115,8 +120,8 @@ func (t *Tray) setVisible(on bool) {
 }
 
 // Visible reports whether the icon is shown. Closing the main window keeps the app running only when it is: with no
-// icon there would be no way back to the app.
-func (t *Tray) Visible() bool { return t.visible }
+// icon there would be no way back to the app. On Linux that also needs a tray on the desktop to show it.
+func (t *Tray) Visible() bool { return t.visible && trayHostPresent() }
 
 // togglePanel is a click on the menu bar icon: it closes the panel if it is open, else opens it.
 func (t *Tray) togglePanel() {

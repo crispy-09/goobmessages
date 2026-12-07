@@ -3,7 +3,7 @@ module goobmessages
 go 1.26.0
 
 require (
-	github.com/godbus/dbus/v5 v5.2.2 // indirect
+	github.com/godbus/dbus/v5 v5.2.2
 	github.com/google/uuid v1.6.0
 	github.com/rs/zerolog v1.35.1
 	github.com/wailsapp/go-webview2 v1.0.22
