@@ -144,7 +144,6 @@
 
 <div class="list">
   <header class="head gk-drag">
-    <h1>Messages</h1>
     <span class="grow"></span>
     <IconButton icon={SquarePen} label="New message" onclick={onnew} />
     <IconButton icon={Settings} label="Settings" onclick={onsettings} />
@@ -218,7 +217,6 @@
 <style>
   .list { display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .head { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-4) var(--space-3) var(--space-6); }
-  h1 { margin: 0; font-size: var(--text-2xl); font-weight: var(--weight-semibold); }
   .grow { flex: 1; }
   .tools { display: flex; flex-direction: column; gap: var(--space-4); padding: 0 var(--space-5) var(--space-4); }
   /* The filter spans the list's width, so its three choices share it evenly. */
